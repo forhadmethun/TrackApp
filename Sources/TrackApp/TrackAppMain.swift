@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
+import UserNotifications
 
 @main
 @MainActor
@@ -81,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 7. Record today's day so wake-checks have a reference.
         UserDefaults.standard.set(DataStore.dayString(), forKey: "lastActiveDay")
+
+        // 8. Request notification permission and schedule hourly usage digest.
+        requestNotificationPermission()
     }
 
     // MARK: - Quit
@@ -110,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         midnightTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.handleMidnightReset()
+                self?.refreshHourlyNotification()
             }
         }
     }
@@ -130,6 +135,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if stored != today {
             handleMidnightReset()
         }
+    }
+
+    // MARK: - Hourly notifications
+
+    private func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            if granted {
+                Task { @MainActor in self.scheduleHourlyNotification() }
+            }
+        }
+    }
+
+    private func scheduleHourlyNotification() {
+        let center = UNUserNotificationCenter.current()
+        // Remove old pending hourly notification before re-scheduling.
+        center.removePendingNotificationRequests(withIdentifiers: ["trackapp.hourly"])
+
+        let content = UNMutableNotificationContent()
+        content.title = "TrackApp — Hourly Digest"
+        content.body  = hourlyNotificationBody()
+        content.sound = .default
+        // interruptionLevel = .passive makes banner auto-dismiss quickly without sound interrupt.
+        content.interruptionLevel = .passive
+
+        // Fire at the top of every hour (minute = 0, second = 0).
+        var comps = DateComponents()
+        comps.minute = 0
+        comps.second = 0
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+
+        let request = UNNotificationRequest(identifier: "trackapp.hourly", content: content, trigger: trigger)
+        center.add(request)
+    }
+
+    /// Re-schedule each hour so body reflects fresh usage totals.
+    private func refreshHourlyNotification() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized else { return }
+            Task { @MainActor in self.scheduleHourlyNotification() }
+        }
+    }
+
+    private func hourlyNotificationBody() -> String {
+        let top = tracker.sortedTopApps.prefix(3).map { app in
+            "\(app.name) \(formatSeconds(app.seconds))"
+        }.joined(separator: " · ")
+        let total = formatSeconds(tracker.totalSeconds)
+        return top.isEmpty
+            ? "Total tracked: \(total)"
+            : "Total \(total)   \(top)"
+    }
+
+    private func formatSeconds(_ seconds: TimeInterval) -> String {
+        let h = Int(seconds) / 3600
+        let m = (Int(seconds) % 3600) / 60
+        if h > 0 { return "\(h)h \(String(format: "%02d", m))m" }
+        return "\(m)m"
     }
 
     // MARK: - Status bar
