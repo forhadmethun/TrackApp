@@ -8,6 +8,10 @@ let package = Package(
         .executableTarget(
             name: "TrackApp",
             path: "Sources/TrackApp"
+        ),
+        .testTarget(
+            name: "TrackAppTests",
+            dependencies: ["TrackApp"]
         )
     ]
 )
