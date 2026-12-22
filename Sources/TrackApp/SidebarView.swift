@@ -180,24 +180,56 @@ struct SidebarView: View {
 }
 
 struct PulsingDot: View {
-    @State private var pulse = false
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(.green.opacity(0.4))
-                .frame(width: 10, height: 10)
-                .scaleEffect(pulse ? 1.6 : 1.0)
-                .opacity(pulse ? 0 : 0.8)
-            Circle()
-                .fill(.green)
-                .frame(width: 6, height: 6)
+        Circle()
+            .fill(.green)
+            .frame(width: 6, height: 6)
+            .frame(width: 10, height: 10)
+            .background { PulseRing() }
+    }
+}
+
+/// Core Animation runs this outside the app. An endless SwiftUI animation redraws the sidebar on every frame.
+private struct PulseRing: NSViewRepresentable {
+    final class RingView: NSView {
+        private let ring = CALayer()
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            ring.bounds = CGRect(x: 0, y: 0, width: 10, height: 10)
+            ring.cornerRadius = 5
+            ring.backgroundColor = NSColor.systemGreen.withAlphaComponent(0.4).cgColor
+            layer?.addSublayer(ring)
         }
-        .onAppear {
-            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
-                pulse = true
-            }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        override func layout() {
+            super.layout()
+            ring.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+
+        // Layers drop their animations when the view leaves its window.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let grow = CABasicAnimation(keyPath: "transform.scale")
+            grow.fromValue = 1
+            grow.toValue = 1.6
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.8
+            fade.toValue = 0
+            let pulse = CAAnimationGroup()
+            pulse.animations = [grow, fade]
+            pulse.duration = 1.4
+            pulse.repeatCount = .infinity
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ring.add(pulse, forKey: "pulse")
         }
     }
+
+    func makeNSView(context: Context) -> RingView { RingView() }
+    func updateNSView(_ view: RingView, context: Context) {}
 }
 
 struct AppRow: View {

@@ -26,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let hudState = HUDState()
     let panelController = FloatingPanelController()
     let hudController = AppTimerHUDController()
+    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState] in
+        SettingsView(state: hudState)
+    }
 
     // Timers
     var tickTimer: Timer?
@@ -45,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 2. Start live tracking.
         monitor.onChange = { [weak self] app in
             guard let self else { return }
-            self.tracker.tick(currentApp: app)
+            self.tracker.tick(currentApp: app, paused: self.isUsingOwnWindow)
         }
         monitor.start()
 
@@ -54,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 guard let self else { return }
                 self.dataStore.rollOverIfNeeded(self.tracker)
-                self.tracker.tick(currentApp: self.monitor.currentApp)
+                self.tracker.tick(currentApp: self.monitor.currentApp, paused: self.isUsingOwnWindow)
                 if self.hourlyDigest.isDue(now: Date()) { self.sendHourlyDigest() }
             }
         }
@@ -70,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.show(tracker: tracker, hudState: hudState)
         hudController.show(tracker: tracker, state: hudState)
         setupStatusBar()
+        setupMainMenu()
 
         // 5. Ask to send the hourly usage digest.
         requestNotificationPermission()
@@ -111,19 +115,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func hourlyNotificationBody() -> String {
         let top = tracker.sortedTopApps.prefix(3).map { app in
-            "\(app.name) \(formatSeconds(app.seconds))"
+            "\(app.name) \(TimeText.short(app.seconds))"
         }.joined(separator: " · ")
-        let total = formatSeconds(tracker.totalSeconds)
+        let total = TimeText.short(tracker.totalSeconds)
         return top.isEmpty
             ? "Total tracked: \(total)"
             : "Total \(total)   \(top)"
     }
 
-    private func formatSeconds(_ seconds: TimeInterval) -> String {
-        let h = Int(seconds) / 3600
-        let m = (Int(seconds) % 3600) / 60
-        if h > 0 { return "\(h)h \(String(format: "%02d", m))m" }
-        return "\(m)m"
+    /// True while a TrackApp window or dialog is in use. The floating panels don't count.
+    private var isUsingOwnWindow: Bool {
+        guard NSApp.isActive, let window = NSApp.keyWindow else { return false }
+        return window.level != .floating
     }
 
     // MARK: - Status bar
@@ -144,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addItem(menu, title: "Reset Today's Stats",    action: #selector(resetStats),      key: "r")
 
         menu.addItem(.separator())
+        addItem(menu, title: "Settings...",            action: #selector(showSettings),    key: ",")
 
         let loginItem = NSMenuItem(
             title: "Launch at Login",
@@ -170,8 +174,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return item
     }
 
+    /// Never shown for a menu bar app, but it gives the app's windows their shortcuts.
+    private func setupMainMenu() {
+        let appMenu = NSMenu()
+        addItem(appMenu, title: "Settings...", action: #selector(showSettings), key: ",")
+        appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: "Quit TrackApp", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let item = NSMenuItem()
+        item.submenu = appMenu
+        let mainMenu = NSMenu()
+        mainMenu.addItem(item)
+        NSApp.mainMenu = mainMenu
+    }
+
     // MARK: - Menu actions
 
+    @objc func showSettings()     { settingsWindow.show() }
     @objc func toggleSidebar()    { panelController.toggleVisibility() }
     @objc func toggleHUDAction()  { hudState.isVisible.toggle() }
     @objc func resetStats() {

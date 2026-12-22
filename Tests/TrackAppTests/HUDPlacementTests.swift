@@ -38,4 +38,14 @@ final class HUDPlacementTests: XCTestCase {
         let spot = HUDPlacement(pill: NSRect(origin: NSPoint(x: 5, y: 5), size: expanded), in: tiny)
         XCTAssertTrue((-1...2).contains(spot.x) && (-1...2).contains(spot.y))
     }
+
+    func testOutsideSpotsTouchTheWindowFromOutside() {
+        func frame(_ x: CGFloat, _ y: CGFloat) -> NSRect {
+            HUDPlacement(x: x, y: y).frame(size: collapsed, in: window, outside: true)
+        }
+        XCTAssertEqual(frame(1, 0).minY, 758)
+        XCTAssertEqual(frame(0, 1).maxY, 42)
+        XCTAssertEqual(frame(0, 0.5).maxX, 92)
+        XCTAssertEqual(frame(1, 0.5).minX, 1108)
+    }
 }
