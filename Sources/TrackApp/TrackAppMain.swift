@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Timers
     var tickTimer: Timer?
     var flushTimer: Timer?
-    var midnightTimer: Timer?
+    private var hourlyDigest = HourlyDigest(now: Date())
 
     // Menu bar
     var statusItem: NSStatusItem?
@@ -49,41 +49,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor.start()
 
-        // 1 Hz tick keeps the current app's counter advancing.
+        // 1 Hz tick keeps the current app's counter advancing and notices a new day or hour.
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                self.dataStore.rollOverIfNeeded(self.tracker)
                 self.tracker.tick(currentApp: self.monitor.currentApp)
+                if self.hourlyDigest.isDue(now: Date()) { self.sendHourlyDigest() }
             }
         }
 
-        // 3. Flush to SwiftData every 30 s so a force-quit loses at most 30 s of data.
+        // 3. Save every 30 s so a force-quit loses at most 30 s of data.
         flushTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.flushNow()
             }
         }
 
-        // 4. Midnight reset — fires once at the next calendar midnight, then re-arms.
-        scheduleMidnightTimer()
-
-        // 5. Wake-from-sleep guard: if the machine slept over midnight, catch it here.
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.checkDayRollover() }
-        }
-
-        // 6. Show UI.
+        // 4. Show UI.
         panelController.show(tracker: tracker, hudState: hudState)
         hudController.show(tracker: tracker, state: hudState)
         setupStatusBar()
 
-        // 7. Record today's day so wake-checks have a reference.
-        UserDefaults.standard.set(DataStore.dayString(), forKey: "lastActiveDay")
-
-        // 8. Request notification permission and schedule hourly usage digest.
+        // 5. Ask to send the hourly usage digest.
         requestNotificationPermission()
     }
 
@@ -95,86 +83,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Flush helpers
 
-    private func flushNow(forDate date: Date = Date()) {
-        dataStore.flush(usages: tracker.usages, forDate: date)
-    }
-
-    // MARK: - Midnight reset
-
-    private func scheduleMidnightTimer() {
-        midnightTimer?.invalidate()
-        let cal = Calendar.current
-        guard let nextMidnight = cal.nextDate(
-            after: Date(),
-            matching: DateComponents(hour: 0, minute: 0, second: 0),
-            matchingPolicy: .nextTime
-        ) else { return }
-
-        let interval = nextMidnight.timeIntervalSinceNow
-        midnightTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
-            Task { @MainActor in
-                self?.handleMidnightReset()
-                self?.refreshHourlyNotification()
-            }
-        }
-    }
-
-    private func handleMidnightReset() {
-        // Date() is now the new day. Flush the accumulated data as yesterday's.
-        let yesterday = Date().addingTimeInterval(-60)
-        flushNow(forDate: yesterday)
-        tracker.reset()
-        UserDefaults.standard.set(DataStore.dayString(), forKey: "lastActiveDay")
-        scheduleMidnightTimer()   // arm for next midnight
-    }
-
-    /// Called after wake — handle any midnight that occurred during sleep.
-    private func checkDayRollover() {
-        let stored = UserDefaults.standard.string(forKey: "lastActiveDay") ?? ""
-        let today = DataStore.dayString()
-        if stored != today {
-            handleMidnightReset()
-        }
+    private func flushNow() {
+        dataStore.flush(tracker)
     }
 
     // MARK: - Hourly notifications
 
     private func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            if granted {
-                Task { @MainActor in self.scheduleHourlyNotification() }
-            }
-        }
+        let center = UNUserNotificationCenter.current()
+        // Earlier versions scheduled a repeating digest with fixed text.
+        center.removePendingNotificationRequests(withIdentifiers: ["trackapp.hourly"])
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    private func scheduleHourlyNotification() {
-        let center = UNUserNotificationCenter.current()
-        // Remove old pending hourly notification before re-scheduling.
-        center.removePendingNotificationRequests(withIdentifiers: ["trackapp.hourly"])
-
+    private func sendHourlyDigest() {
+        guard tracker.totalSeconds > 0 else { return }
         let content = UNMutableNotificationContent()
         content.title = "TrackApp — Hourly Digest"
         content.body  = hourlyNotificationBody()
         content.sound = .default
         // interruptionLevel = .passive makes banner auto-dismiss quickly without sound interrupt.
         content.interruptionLevel = .passive
-
-        // Fire at the top of every hour (minute = 0, second = 0).
-        var comps = DateComponents()
-        comps.minute = 0
-        comps.second = 0
-        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
-
-        let request = UNNotificationRequest(identifier: "trackapp.hourly", content: content, trigger: trigger)
-        center.add(request)
-    }
-
-    /// Re-schedule each hour so body reflects fresh usage totals.
-    private func refreshHourlyNotification() {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            guard settings.authorizationStatus == .authorized else { return }
-            Task { @MainActor in self.scheduleHourlyNotification() }
-        }
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "trackapp.hourly", content: content, trigger: nil)
+        )
     }
 
     private func hourlyNotificationBody() -> String {
@@ -242,7 +174,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func toggleSidebar()    { panelController.toggleVisibility() }
     @objc func toggleHUDAction()  { hudState.isVisible.toggle() }
-    @objc func resetStats()       { tracker.reset(); flushNow() }
+    @objc func resetStats() {
+        let alert = NSAlert()
+        alert.messageText = "Reset today's stats?"
+        alert.informativeText = "This deletes the time tracked today. You can't undo it."
+        alert.addButton(withTitle: "Reset").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        tracker.reset()
+        flushNow()
+    }
 
     // MARK: - Launch at login
 

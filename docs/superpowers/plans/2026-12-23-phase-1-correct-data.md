@@ -41,19 +41,19 @@
 - `DataStore.rollOverIfNeeded(_ tracker: UsageTracker, now: Date = Date())`
 - JSON record: optional `hours`, an object of hour to whole seconds. Missing means no hourly detail.
 
-- [ ] Write failing tests: old file loads and keeps its totals; hours survive a save and load; a tick is counted in the hour it started; reset survives a relaunch; Friday to Monday; date moving back; damaged file kept aside.
-- [ ] Run `swift test --filter DataStoreTests`. Expected: does not compile.
-- [ ] Implement. Remove `midnightTimer`, `scheduleMidnightTimer`, `handleMidnightReset`, `checkDayRollover`, the wake observer and the `lastActiveDay` default. Call `rollOverIfNeeded` before each 1-second tick.
-- [ ] Ask before "Reset Today's Stats" clears the day. Ignore TrackApp itself in `ActivityMonitor.update`, or the dialog would restart the session timer.
-- [ ] Run `swift test`. Expected: all pass. Commit.
+- [x] Write failing tests: old file loads and keeps its totals; hours survive a save and load; a tick is counted in the hour it started; reset survives a relaunch; Friday to Monday; date moving back; damaged file kept aside.
+- [x] Run `swift test --filter DataStoreTests`. Expected: does not compile.
+- [x] Implement. Remove `midnightTimer`, `scheduleMidnightTimer`, `handleMidnightReset`, `checkDayRollover`, the wake observer and the `lastActiveDay` default. Call `rollOverIfNeeded` before each 1-second tick.
+- [x] Ask before "Reset Today's Stats" clears the day. Ignore TrackApp itself in `ActivityMonitor.update`, or the dialog would restart the session timer.
+- [x] Run `swift test`. Expected: all pass. Commit.
 
 ### Task 2: Any input counts as activity
 
 **Files:**
 - Modify: `Sources/TrackApp/ActivityMonitor.swift`
 
-- [ ] Replace the mouse-only check in `checkIdle` with `kCGAnyInputEventType` (`CGEventType(rawValue: ~0)`).
-- [ ] Check with a script that the value follows the most recent of keyboard and mouse input. Commit.
+- [x] Replace the mouse-only check in `checkIdle` with `kCGAnyInputEventType` (`CGEventType(rawValue: ~0)`).
+- [x] Check with a script that the value follows the most recent of keyboard and mouse input. Commit.
 
 ### Task 3: Current totals in the hourly digest
 
@@ -65,7 +65,7 @@
 **Interfaces:**
 - `struct HourlyDigest { init(now: Date); mutating func isDue(now: Date) -> Bool }`
 
-- [ ] Write failing tests: due once at 10:00 after a 9:30 start; not due again at 10:00:30; not due at launch during minute 0; not due on waking at 9:12.
-- [ ] Implement: due in minute 0 of an hour other than the last one seen.
-- [ ] Send the notification when due, with the totals of that moment. Send nothing when nothing is tracked. Remove the old repeating request at launch.
-- [ ] Run `swift test`, install, and check that the saved file has hours and keeps the earlier totals. Commit.
+- [x] Write failing tests: due once at 10:00 after a 9:30 start; not due again at 10:00:30; not due at launch during minute 0; not due on waking at 9:12.
+- [x] Implement: due in minute 0 of an hour other than the last one seen.
+- [x] Send the notification when due, with the totals of that moment. Send nothing when nothing is tracked. Remove the old repeating request at launch.
+- [x] Run `swift test`, install, and check that the saved file has hours and keeps the earlier totals. Commit.
