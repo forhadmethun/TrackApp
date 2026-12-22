@@ -16,7 +16,7 @@ struct TrackAppMain {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // Core
     let monitor = ActivityMonitor()
     let tracker = UsageTracker()
@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Menu bar
     var statusItem: NSStatusItem?
+    private var statusMenu: NSMenu?
+    private let summary = NSPopover()
     var launchAtLoginItem: NSMenuItem?
 
     // MARK: - Launch
@@ -142,6 +144,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               accessibilityDescription: "TrackApp")
             img?.isTemplate = true
             button.image = img
+            button.toolTip = "Click for today's summary, right-click for the menu"
+            button.target = self
+            button.action = #selector(statusItemClicked)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
         let menu = NSMenu()
@@ -168,7 +174,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "Quit TrackApp",
                                 action: #selector(NSApplication.terminate(_:)),
                                 keyEquivalent: "q"))
-        statusItem?.menu = menu
+        statusMenu = menu
+        summary.behavior = .transient
+        summary.delegate = self
+    }
+
+    @objc private func statusItemClicked() {
+        guard let statusItem, let button = statusItem.button else { return }
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            // An attached menu would open on every click, so attach it only for this one.
+            statusItem.menu = statusMenu
+            button.performClick(nil)
+            statusItem.menu = nil
+        } else if summary.isShown {
+            summary.performClose(nil)
+        } else {
+            showSummary(under: button)
+        }
+    }
+
+    private func showSummary(under button: NSStatusBarButton) {
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        let content = NSHostingController(rootView: TodaySummaryView(
+            tracker: tracker,
+            hudState: hudState,
+            yesterdaySeconds: dataStore.totalSeconds(on: yesterday),
+            openReports: { [weak self] in self?.showReports(); self?.summary.close() },
+            openSettings: { [weak self] in self?.showSettings(); self?.summary.close() }
+        ))
+        content.sizingOptions = .preferredContentSize
+        summary.contentViewController = content
+        NSApp.activate()
+        summary.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        content.view.window?.makeKey()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        // A closed popover keeps its view, which would redraw every second.
+        summary.contentViewController = nil
+        // Give the keyboard back, unless another TrackApp window took over or the user already moved on.
+        if NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.level == .normal && $0.canBecomeMain }) {
+            monitor.currentApp?.activate()
+        }
     }
 
     @discardableResult

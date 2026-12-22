@@ -63,6 +63,10 @@ final class DataStore: ObservableObject {
         DateFormatter.day.string(from: date)
     }
 
+    func totalSeconds(on date: Date) -> TimeInterval {
+        (days[Self.dayString(for: date)] ?? [:]).values.reduce(0) { $0 + $1.seconds }
+    }
+
     // MARK: Restore
 
     /// Seed tracker with today's persisted totals on launch.
