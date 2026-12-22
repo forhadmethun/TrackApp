@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState] in
         SettingsView(state: hudState)
     }
+    private let categories = CategoryStore()
+    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", isResizable: true) { [dataStore, categories] in
+        ReportsView(store: dataStore, categories: categories)
+    }
 
     // Timers
     var tickTimer: Timer?
@@ -147,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         addItem(menu, title: "Reset Today's Stats",    action: #selector(resetStats),      key: "r")
 
         menu.addItem(.separator())
+        addItem(menu, title: "Reports...",             action: #selector(showReports),     key: "")
         addItem(menu, title: "Settings...",            action: #selector(showSettings),    key: ",")
 
         let loginItem = NSMenuItem(
@@ -190,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Menu actions
 
     @objc func showSettings()     { settingsWindow.show() }
+    @objc func showReports()      { flushNow(); reportsWindow.show() }
     @objc func toggleSidebar()    { panelController.toggleVisibility() }
     @objc func toggleHUDAction()  { hudState.isVisible.toggle() }
     @objc func resetStats() {
