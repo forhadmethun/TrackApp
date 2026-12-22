@@ -8,23 +8,69 @@ final class HUDState: ObservableObject {
     @Published var isVisible = true
 }
 
+/// Where the pill sits, as a share of the free space inside its window (0 = left/top, 1 = right/bottom).
+/// A share, not a point, so the spot survives collapsing, resizing and switching windows.
+struct HUDPlacement: Codable, Equatable {
+    var x: CGFloat
+    var y: CGFloat
+
+    static let standard = HUDPlacement(x: 1, y: 0.25)
+    private static let inset: CGFloat = 12
+
+    init(x: CGFloat, y: CGFloat) {
+        self.x = x
+        self.y = y
+    }
+
+    init(pill: NSRect, in window: NSRect) {
+        let free = Self.freeSpace(size: pill.size, in: window)
+        // Bounded: a window barely larger than the pill would otherwise give a huge share.
+        x = min(2, max(-1, (pill.minX - window.minX - Self.inset) / free.width))
+        y = min(2, max(-1, (window.maxY - pill.maxY - Self.inset) / free.height))
+    }
+
+    func frame(size: NSSize, in window: NSRect) -> NSRect {
+        let free = Self.freeSpace(size: size, in: window)
+        return NSRect(
+            x: window.minX + Self.inset + free.width * x,
+            y: window.maxY - Self.inset - free.height * y - size.height,
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    private static func freeSpace(size: NSSize, in window: NSRect) -> NSSize {
+        NSSize(width: max(1, window.width - size.width - 2 * inset),
+               height: max(1, window.height - size.height - 2 * inset))
+    }
+}
+
 @MainActor
 final class AppTimerHUDController {
     private var panel: NSPanel?
     private var cancellables = Set<AnyCancellable>()
     private var state: HUDState!
     private var tracker: UsageTracker?
-    private var manualOverrideForBundleID: String?
+    private var placement = HUDPlacement.standard
+    private var isPlacing = false
+    private var dockedBundleID: String?
 
+    private static let placementKey = "hudPlacement"
     private let expandedSize = NSSize(width: 280, height: 44)
-    private let collapsedSize = NSSize(width: 110, height: 36)
+    private let collapsedSize = NSSize(width: 110, height: 40)
 
     func show(tracker: UsageTracker, state: HUDState) {
         self.tracker = tracker
         self.state = state
+        if let data = UserDefaults.standard.data(forKey: Self.placementKey),
+           let saved = try? JSONDecoder().decode(HUDPlacement.self, from: data) {
+            placement = saved
+        }
 
         let view = AppTimerHUDView(tracker: tracker, state: state)
         let hosting = NSHostingView(rootView: view)
+        // The controller sizes the panel; otherwise the outgoing layout widens it mid-collapse.
+        hosting.sizingOptions = []
 
         let panel = HUDPanel(
             contentRect: NSRect(origin: .zero, size: expandedSize),
@@ -48,33 +94,32 @@ final class AppTimerHUDController {
         tracker.$currentBundleID
             .removeDuplicates()
             .sink { [weak self] bundleID in
-                guard let self else { return }
-                // New app focused: clear any prior manual override.
-                self.manualOverrideForBundleID = nil
-                self.dockToActiveWindow(forBundleID: bundleID)
+                // Idle has no app: leave the pill where it is.
+                guard let self, let bundleID else { return }
+                self.dockedBundleID = bundleID
+                self.place(collapsed: self.state.isCollapsed)
             }
             .store(in: &cancellables)
 
         // Resize panel when the SwiftUI collapse state flips.
         state.$isCollapsed
             .removeDuplicates()
+            // @Published emits before it stores; resizing now would redraw the old layout.
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] collapsed in
                 guard let self else { return }
-                self.applySize(collapsed: collapsed)
+                self.place(collapsed: collapsed)
             }
             .store(in: &cancellables)
 
-        // Detect manual user drag — pin pill to that location until next app switch.
+        // Remember where the user drags the pill.
         NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification, object: panel, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                // Only count user-initiated moves (the mouse must be down).
-                if NSEvent.pressedMouseButtons != 0,
-                   let id = self.tracker?.currentBundleID {
-                    self.manualOverrideForBundleID = id
-                }
+                // Our own animated moves can overlap a click in another app, so skip those.
+                guard let self, !self.isPlacing, NSEvent.pressedMouseButtons != 0 else { return }
+                self.rememberPlacement()
             }
         }
 
@@ -85,7 +130,7 @@ final class AppTimerHUDController {
                 guard let self, let panel = self.panel else { return }
                 if visible {
                     // Re-snap to active window every time it returns.
-                    self.dockToActiveWindow(forBundleID: self.tracker?.currentBundleID)
+                    self.place(collapsed: self.state.isCollapsed)
                     panel.orderFrontRegardless()
                 } else {
                     panel.orderOut(nil)
@@ -93,57 +138,27 @@ final class AppTimerHUDController {
             }
             .store(in: &cancellables)
 
-        applySize(collapsed: state.isCollapsed)
-        dockToActiveWindow(forBundleID: tracker.currentBundleID)
+        place(collapsed: state.isCollapsed)
         if state.isVisible { panel.orderFrontRegardless() }
     }
 
-    private func applySize(collapsed: Bool) {
-        guard let panel else { return }
-        let target = collapsed ? collapsedSize : expandedSize
-        let frame = panel.frame
-        // Keep the pill's horizontal center fixed when resizing.
-        let newOriginX = frame.midX - target.width / 2
-        let newOriginY = frame.maxY - target.height
-        panel.setFrame(
-            NSRect(x: newOriginX, y: newOriginY, width: target.width, height: target.height),
-            display: true,
-            animate: true
-        )
+    private func place(collapsed: Bool) {
+        guard let panel, let window = containerFrame() else { return }
+        let target = placement.frame(size: collapsed ? collapsedSize : expandedSize, in: window)
+        isPlacing = true
+        defer { isPlacing = false }
+        panel.setFrame(clamp(target, to: NSScreen.main), display: true, animate: true)
     }
 
-    private func dockToActiveWindow(forBundleID bundleID: String?) {
-        guard let panel else { return }
-        // If user has manually placed the pill for this app, leave it alone.
-        if let override = manualOverrideForBundleID, override == bundleID { return }
+    private func rememberPlacement() {
+        guard let panel, let window = containerFrame() else { return }
+        placement = HUDPlacement(pill: panel.frame, in: window)
+        UserDefaults.standard.set(try? JSONEncoder().encode(placement), forKey: Self.placementKey)
+    }
 
-        let pillW = panel.frame.width
-        let pillH = panel.frame.height
-
-        let edgeInset: CGFloat = 12
-        let newFrame: NSRect = {
-            if let win = WindowFinder.frontWindowFrame(forBundleID: bundleID) {
-                // Top-right of the active window: pill's right edge sits `edgeInset`
-                // inside the window's right edge.
-                let x = win.maxX - pillW - edgeInset
-                let topY = win.maxY - win.height * 0.25
-                let y = topY - pillH
-                return NSRect(x: x, y: y, width: pillW, height: pillH)
-            }
-            // Fallback: top-right of main screen, just below the menu bar.
-            if let screen = NSScreen.main {
-                let vf = screen.visibleFrame
-                return NSRect(
-                    x: vf.maxX - pillW - edgeInset,
-                    y: vf.maxY - pillH - 6,
-                    width: pillW,
-                    height: pillH
-                )
-            }
-            return NSRect(x: 200, y: 800, width: pillW, height: pillH)
-        }()
-
-        panel.setFrame(clamp(newFrame, to: NSScreen.main), display: true, animate: true)
+    /// The docked app's front window, or the screen when it has none.
+    private func containerFrame() -> NSRect? {
+        WindowFinder.frontWindowFrame(forBundleID: dockedBundleID) ?? NSScreen.main?.visibleFrame
     }
 
     private func clamp(_ rect: NSRect, to screen: NSScreen?) -> NSRect {
@@ -207,26 +222,39 @@ struct AppTimerHUDView: View {
                 appIcon(usage: usage)
 
                 if !state.isCollapsed {
-                    Text(usage.name)
-                        .font(.system(.callout, design: .rounded, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(usage.name)
+                            .font(.system(.callout, design: .rounded, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text("This session")
+                            .font(.system(.caption, design: .rounded, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
 
                     Spacer(minLength: 4)
                 }
 
-                Text(formatTime(usage.seconds))
-                    .font(.system(state.isCollapsed ? .footnote : .callout, design: .rounded, weight: .bold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.white, .white.opacity(0.78)],
-                            startPoint: .top, endPoint: .bottom
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(formatTime(usage.seconds))
+                        .font(.system(state.isCollapsed ? .footnote : .callout, design: .rounded, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.white, .white.opacity(0.78)],
+                                startPoint: .top, endPoint: .bottom
+                            )
                         )
-                    )
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
+                        .help("Today in \(usage.name)")
+                    Text(formatTime(tracker.sessionSeconds))
+                        .font(.system(state.isCollapsed ? .caption2 : .caption, design: .rounded, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .help("Since you switched to \(usage.name)")
+                }
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .fixedSize()
 
                 if !state.isCollapsed {
                     PulsingDot()

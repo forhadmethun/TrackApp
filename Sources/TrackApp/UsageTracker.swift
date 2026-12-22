@@ -16,16 +16,19 @@ final class UsageTracker: ObservableObject {
 
     @Published private(set) var usages: [String: AppUsage] = [:]
     @Published private(set) var currentBundleID: String?
+    /// Time in the current app since switching to it. Idle pauses it; only another app restarts it.
+    @Published private(set) var sessionSeconds: TimeInterval = 0
+    private var sessionBundleID: String?
     private var lastApp: String?
     private var lastTimestamp: Date = Date()
 
-    func tick(currentApp: NSRunningApplication?) {
-        let now = Date()
+    func tick(currentApp: NSRunningApplication?, now: Date = Date()) {
         let elapsed = now.timeIntervalSince(lastTimestamp)
 
         if let lastID = lastApp, var entry = usages[lastID] {
             entry.seconds += elapsed
             usages[lastID] = entry
+            sessionSeconds += elapsed
         }
 
         if let app = currentApp, let bundleID = app.bundleIdentifier {
@@ -38,6 +41,10 @@ final class UsageTracker: ObservableObject {
                 )
             }
             lastApp = bundleID
+            if sessionBundleID != bundleID {
+                sessionBundleID = bundleID
+                sessionSeconds = 0
+            }
             if currentBundleID != bundleID { currentBundleID = bundleID }
         } else {
             lastApp = nil
