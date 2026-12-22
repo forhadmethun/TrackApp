@@ -27,20 +27,23 @@ enum WindowFinder {
             return w >= 120 && h >= 80
         }
 
-        // Frontmost is first when sorted by window number descending; CGWindowList already
-        // returns them front-to-back. Pick the first (frontmost) qualifying window.
-        guard let front = candidates.first,
-              let bounds = front[kCGWindowBounds as String] as? [String: CGFloat] else {
-            return nil
+        // CGWindowList already returns windows front to back.
+        let frames = candidates.compactMap { info in
+            (info[kCGWindowBounds as String] as? [String: CGFloat]).map { bounds in
+                CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0,
+                       width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
+            }
         }
-        let cg = CGRect(
-            x: bounds["X"] ?? 0,
-            y: bounds["Y"] ?? 0,
-            width: bounds["Width"] ?? 0,
-            height: bounds["Height"] ?? 0
-        )
+        return mainFrame(frontToBack: frames).flatMap(convertCGToNS)
+    }
 
-        return convertCGToNS(cg)
+    /// The front window, looking past dropdowns and dialogs: small windows lying fully inside one behind them.
+    static func mainFrame(frontToBack frames: [CGRect]) -> CGRect? {
+        frames.enumerated().first { index, frame in
+            !frames[(index + 1)...].contains { behind in
+                behind.contains(frame) && frame.width * frame.height < 0.4 * behind.width * behind.height
+            }
+        }?.element
     }
 
     /// CG window coords: origin top-left, of the primary display.

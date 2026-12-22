@@ -24,10 +24,11 @@ final class UsageTracker: ObservableObject {
     private var lastApp: String?
     private var lastTimestamp: Date = Date()
 
-    func tick(currentApp: NSRunningApplication?, now: Date = Date()) {
+    /// `paused` keeps showing the app without counting, for while TrackApp's own windows are in use.
+    func tick(currentApp: NSRunningApplication?, paused: Bool = false, now: Date = Date()) {
         let elapsed = now.timeIntervalSince(lastTimestamp)
 
-        if let lastID = lastApp, var entry = usages[lastID] {
+        if !paused, let lastID = lastApp, var entry = usages[lastID] {
             entry.seconds += elapsed
             // shortcut: a tick counts in the hour it started, split it if ticks get longer than a second.
             entry.hours[Calendar.current.component(.hour, from: lastTimestamp), default: 0] += elapsed

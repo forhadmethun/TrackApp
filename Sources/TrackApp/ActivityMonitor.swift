@@ -70,7 +70,7 @@ final class ActivityMonitor {
     }
 
     private func update(_ app: NSRunningApplication?) {
-        // Our own dialogs must not end the session of the app being tracked.
+        // Our own windows must not end the session of the app being tracked.
         if app == NSRunningApplication.current { return }
         currentApp = app
         onChange?(app)
