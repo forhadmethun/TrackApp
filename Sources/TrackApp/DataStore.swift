@@ -4,21 +4,21 @@ import AppKit
 // MARK: - Codable model
 
 private struct StorageFile: Codable {
-    // day-string (yyyy-MM-dd) → [bundleID → Record]
-    var days: [String: [String: Record]]
+    // day-string (yyyy-MM-dd) → [bundleID → UsageRecord]
+    var days: [String: [String: UsageRecord]]
+}
 
-    struct Record: Codable {
-        var appName: String
-        var seconds: TimeInterval
-        /// Local hour (0 to 23) to whole seconds. Missing in days saved before hours were tracked.
-        var hours: [Int: Int]?
-    }
+struct UsageRecord: Codable {
+    var appName: String
+    var seconds: TimeInterval
+    /// Local hour (0 to 23) to whole seconds. Missing in days saved before hours were tracked.
+    var hours: [Int: Int]?
 }
 
 // MARK: - DataStore
 
 @MainActor
-final class DataStore {
+final class DataStore: ObservableObject {
 
     // ~/Library/Application Support/com.tuum.trackapp/usage.json
     nonisolated static let defaultURL: URL = {
@@ -29,7 +29,8 @@ final class DataStore {
     }()
 
     private let fileURL: URL
-    private var storage = StorageFile(days: [:])
+    /// Everything saved so far: day (yyyy-MM-dd) to bundle ID to usage.
+    @Published private(set) var days: [String: [String: UsageRecord]] = [:]
     /// The day the tracker's numbers belong to. Every save goes to this day.
     private var activeDay: String
     private var canSave = true
@@ -39,7 +40,7 @@ final class DataStore {
         activeDay = Self.dayString(for: now)
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
-            storage = try JSONDecoder().decode(StorageFile.self, from: Data(contentsOf: fileURL))
+            days = try JSONDecoder().decode(StorageFile.self, from: Data(contentsOf: fileURL)).days
         } catch {
             keepUnreadableFile(now: now)
         }
@@ -58,7 +59,7 @@ final class DataStore {
 
     // MARK: Day helper
 
-    static func dayString(for date: Date = Date()) -> String {
+    nonisolated static func dayString(for date: Date = Date()) -> String {
         DateFormatter.day.string(from: date)
     }
 
@@ -66,12 +67,11 @@ final class DataStore {
 
     /// Seed tracker with today's persisted totals on launch.
     func restoreToday(into tracker: UsageTracker) {
-        guard let records = storage.days[activeDay] else { return }
+        guard let records = days[activeDay] else { return }
         for (bundleID, record) in records {
-            let icon = iconFromFilesystem(bundleID: bundleID)
             tracker.restore(bundleID: bundleID,
                             name: record.appName,
-                            icon: icon,
+                            icon: Self.icon(for: bundleID),
                             seconds: record.seconds,
                             hours: (record.hours ?? [:]).mapValues(TimeInterval.init))
         }
@@ -81,9 +81,9 @@ final class DataStore {
 
     /// Replace the active day's records with the tracker's numbers, which start from those records.
     func flush(_ tracker: UsageTracker) {
-        storage.days[activeDay] = tracker.usages.filter { $0.value.seconds > 0 }.mapValues { usage in
+        days[activeDay] = tracker.usages.filter { $0.value.seconds > 0 }.mapValues { usage in
             let hours = usage.hours.mapValues { Int($0.rounded()) }.filter { $0.value > 0 }
-            return StorageFile.Record(appName: usage.name, seconds: usage.seconds, hours: hours.isEmpty ? nil : hours)
+            return UsageRecord(appName: usage.name, seconds: usage.seconds, hours: hours.isEmpty ? nil : hours)
         }
         save()
     }
@@ -101,15 +101,13 @@ final class DataStore {
     // MARK: Private
 
     private func save() {
-        guard canSave, let data = try? JSONEncoder().encode(storage) else { return }
+        guard canSave, let data = try? JSONEncoder().encode(StorageFile(days: days)) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 
-    private func iconFromFilesystem(bundleID: String) -> NSImage? {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            return nil
-        }
-        return NSWorkspace.shared.icon(forFile: url.path)
+    static func icon(for bundleID: String) -> NSImage? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
     }
 }
 

@@ -13,4 +13,11 @@ enum TimeText {
         let total = Int(time), h = total / 3600, m = total % 3600 / 60
         return h > 0 ? String(format: "%dh %02dm", h, m) : "\(m)m"
     }
+
+    /// "9 AM" or "09", as the region writes it. Hour 24 is midnight.
+    static func hour(_ hour: Int) -> String {
+        // A fixed winter day, so a clock change can't shift the label.
+        let date = Calendar.current.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: hour % 24))!
+        return date.formatted(.dateTime.hour())
+    }
 }
