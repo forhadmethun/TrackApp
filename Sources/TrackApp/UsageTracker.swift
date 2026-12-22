@@ -8,6 +8,8 @@ final class UsageTracker: ObservableObject {
         let name: String
         let icon: NSImage?
         var seconds: TimeInterval
+        /// Local hour (0 to 23) to seconds. Empty for time saved before hours were tracked.
+        var hours: [Int: TimeInterval] = [:]
 
         static func == (lhs: AppUsage, rhs: AppUsage) -> Bool {
             lhs.id == rhs.id && lhs.seconds == rhs.seconds && lhs.name == rhs.name
@@ -27,6 +29,8 @@ final class UsageTracker: ObservableObject {
 
         if let lastID = lastApp, var entry = usages[lastID] {
             entry.seconds += elapsed
+            // shortcut: a tick counts in the hour it started, split it if ticks get longer than a second.
+            entry.hours[Calendar.current.component(.hour, from: lastTimestamp), default: 0] += elapsed
             usages[lastID] = entry
             sessionSeconds += elapsed
         }
@@ -62,8 +66,8 @@ final class UsageTracker: ObservableObject {
     }
 
     /// Seed an entry from persisted storage without disturbing the live-tick state.
-    func restore(bundleID: String, name: String, icon: NSImage?, seconds: TimeInterval) {
-        usages[bundleID] = AppUsage(id: bundleID, name: name, icon: icon, seconds: seconds)
+    func restore(bundleID: String, name: String, icon: NSImage?, seconds: TimeInterval, hours: [Int: TimeInterval]) {
+        usages[bundleID] = AppUsage(id: bundleID, name: name, icon: icon, seconds: seconds, hours: hours)
     }
 
     func reset() {

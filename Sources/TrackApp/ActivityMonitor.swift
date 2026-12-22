@@ -53,8 +53,7 @@ final class ActivityMonitor {
     }
 
     private func checkIdle() {
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)
-        let nowIdle = idle > idleThreshold
+        let nowIdle = Self.secondsSinceLastInput() > idleThreshold
         if nowIdle && !isUserIdle {
             isUserIdle = true
             update(nil)
@@ -64,7 +63,15 @@ final class ActivityMonitor {
         }
     }
 
+    /// Keyboard, mouse or scroll input, whichever was last.
+    static func secondsSinceLastInput() -> TimeInterval {
+        let anyInput = CGEventType(rawValue: ~0)!  // kCGAnyInputEventType, which Swift does not import
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+    }
+
     private func update(_ app: NSRunningApplication?) {
+        // Our own dialogs must not end the session of the app being tracked.
+        if app == NSRunningApplication.current { return }
         currentApp = app
         onChange?(app)
     }
