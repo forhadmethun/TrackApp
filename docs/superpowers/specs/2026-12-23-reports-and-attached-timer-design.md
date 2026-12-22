@@ -1,6 +1,6 @@
 # TrackApp: reports, attached timer and limits
 
-Status: waiting for approval
+Status: approved 2026-12-23
 Date: 2026-12-23
 
 ## Why
