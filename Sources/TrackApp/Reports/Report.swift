@@ -23,6 +23,13 @@ struct ReportFilter: Equatable {
     /// Hours of the day, without the end hour.
     var hours: Range<Int> = 0..<24
 
+    /// Every day as yyyy-MM-dd.
+    var dayKeys: [String] {
+        Array(sequence(first: days.lowerBound) { day in
+            Calendar.current.date(byAdding: .day, value: 1, to: day).flatMap { $0 <= days.upperBound ? $0 : nil }
+        }).map(DataStore.dayString)
+    }
+
     var isSingleDay: Bool { days.lowerBound == days.upperBound }
     var isAllDay: Bool { hours == 0..<24 }
 }
@@ -55,7 +62,11 @@ struct Report {
     /// Days whose time is partly or fully missing here, because it was saved without hours.
     private(set) var incompleteDays = 0
 
-    init(days: [String: [String: UsageRecord]], filter: ReportFilter, category: (String) -> AppCategory) {
+    init(
+        days: [String: [String: UsageRecord]], filter: ReportFilter, category: (String) -> AppCategory,
+        links: (_ day: String) -> LinkHours = { _ in [:] },
+        activity: (_ link: String) -> Activity = { Activity(name: $0, category: .browsing) }
+    ) {
         let calendar = Calendar.current
         var apps: [String: App] = [:], hourTotals: [Int: Double] = [:], daysWithUsage = 0
         if filter.isSingleDay {
@@ -66,8 +77,9 @@ struct Report {
         while day <= filter.days.upperBound {
             let key = DataStore.dayString(for: day)
             var bar = Bar(id: key, span: .day(day)), isIncomplete = false
+            let dayLinks = links(key)
             for (id, record) in days[key] ?? [:] {
-                let hours = record.hours ?? [:], category = category(id)
+                let hours = record.hours ?? [:], category = category(id), links = dayLinks[id] ?? [:]
                 let inRange = hours.filter { filter.hours.contains($0.key) }
                 // Without a time filter the day's total is right even when hours are missing.
                 let seconds = filter.isAllDay ? record.seconds : Double(inRange.values.reduce(0, +))
@@ -75,11 +87,16 @@ struct Report {
                 for (hour, value) in inRange {
                     hourTotals[hour, default: 0] += Double(value)
                     if filter.isSingleDay {
-                        bars[hour - filter.hours.lowerBound].seconds[category, default: 0] += Double(value)
+                        let split = Activity.split(
+                            Double(value), own: category, links: links.compactMapValues { $0[hour] }, activity: activity)
+                        bars[hour - filter.hours.lowerBound].seconds.merge(split, uniquingKeysWith: +)
                     }
                 }
                 guard seconds > 0 else { continue }
-                bar.seconds[category, default: 0] += seconds
+                let linkSeconds = links.mapValues { $0.filter { filter.hours.contains($0.key) }.values.reduce(0, +) }
+                bar.seconds.merge(
+                    Activity.split(seconds, own: category, links: linkSeconds.filter { $0.value > 0 }, activity: activity),
+                    uniquingKeysWith: +)
                 apps[id, default: App(id: id, name: "", seconds: 0, category: category)].seconds += seconds
                 apps[id]?.name = record.appName
             }

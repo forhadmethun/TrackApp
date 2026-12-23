@@ -24,6 +24,8 @@
     <string>NSApplication</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>TrackApp asks this browser which page is open, to show your time per website. Links stay on this Mac.</string>
     <key>NSUserNotificationAlertStyle</key>
     <string>banner</string>
     <key>NSHighResolutionCapable</key>

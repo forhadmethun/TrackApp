@@ -27,8 +27,10 @@ cp "$EXECUTABLE" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 cp "Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
-echo "==> Ad-hoc signing"
-codesign --force --deep --sign - "$APP_BUNDLE"
+# With an ad-hoc signature macOS can forget permissions after every update, so use a certificate if there is one.
+IDENTITY="$(security find-identity -v -p codesigning | awk '/^ *[0-9]+\)/ { print $2; exit }')"
+echo "==> Signing (${IDENTITY:-ad hoc})"
+codesign --force --deep --sign "${IDENTITY:--}" "$APP_BUNDLE"
 
 echo "==> Installing to $INSTALL_PATH"
 # Kill any running instance first so the copy doesn't fail on a locked binary.

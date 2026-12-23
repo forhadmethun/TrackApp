@@ -4,22 +4,28 @@ struct SettingsView: View {
     let state: HUDState
     let limits: LimitStore
     let store: DataStore
-    @State private var showsLimits = false
+    let browserTab: BrowserTab
+    let activities: ActivityStore
+    @State var page = Page.timer
+
+    enum Page: String, CaseIterable, Identifiable {
+        case timer = "Timer", limits = "Goals and Limits", websites = "Websites"
+        var id: Self { self }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Section", selection: $showsLimits) {
-                Text("Timer").tag(false)
-                Text("Goals and Limits").tag(true)
+            Picker("Section", selection: $page) {
+                ForEach(Page.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
             .padding(.top, 16)
-            if showsLimits {
-                LimitsView(limits: limits, store: store)
-            } else {
-                TimerSettingsView(state: state)
+            switch page {
+            case .timer: TimerSettingsView(state: state)
+            case .limits: LimitsView(limits: limits, store: store)
+            case .websites: WebsiteSettingsView(browserTab: browserTab, activities: activities)
             }
         }
         .frame(width: 460, height: 690)

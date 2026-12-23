@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum AppCategory: String, CaseIterable, Identifiable {
+enum AppCategory: String, Codable, CaseIterable, Identifiable {
     case coding, communication, browsing, other
 
     var id: Self { self }

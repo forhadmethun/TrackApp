@@ -39,7 +39,7 @@ of your main display by default — drag it anywhere; position is remembered.
 
 ### First-launch Gatekeeper prompt
 
-Because the app is ad-hoc signed (not Developer-ID notarized), macOS may
+Because the app is not notarized by Apple, macOS may
 say "TrackApp is from an unidentified developer." Right-click the app →
 Open → Open. After that, regular double-click works.
 
@@ -50,13 +50,18 @@ Open → Open. After that, regular double-click works.
   size, font, layout and opacity in Settings.
 - **Reports:** time per app and category for any days and hours, and a timeline of
   each day.
+- **Websites:** time per site and activity, such as code review or mail. Off
+  until you turn it on for a browser in Settings. Works in Safari, Chrome, Arc,
+  Brave, Dia, Edge and Vivaldi. TrackApp skips private windows, except in Safari
+  and Dia, which don't report them.
 - **Goals and limits:** a daily goal per category and a daily limit per app.
   Past a limit, the timer turns red and you get one notification that day.
 - **Idle and sleep:** time stops after 60 seconds without keyboard, mouse or
   scroll input, and while the Mac sleeps. Calls and videos keep counting while
   their app is in front.
 
-TrackApp needs no special permissions. Everything stays on your Mac, in
+TrackApp needs no special permissions, except to ask a browser for its open page
+if you turn that on. Saved links leave out everything after `?` or `#`. Everything stays on your Mac, in
 `~/Library/Application Support/com.tuum.trackapp`.
 
 ## Project layout
@@ -72,6 +77,7 @@ Sources/TrackApp/
 ├── TodaySummaryView.swift   # panel under the menu bar icon
 ├── SettingsView.swift, LimitsView.swift, LimitStore.swift
 ├── AppCategory.swift        # category of each app
+├── BrowserTab.swift, ActivityStore.swift, Website*.swift   # websites
 └── Reports/                 # Reports window
 ```
 

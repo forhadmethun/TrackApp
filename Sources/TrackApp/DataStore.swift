@@ -32,6 +32,7 @@ final class DataStore: ObservableObject {
     private let visitsFolder: URL
     private var visitFiles: [String: JSONFile<[Visit]>] = [:]
     private var visits: [String: [Visit]] = [:]
+    private var linkHours: [String: LinkHours] = [:]
     /// Everything saved so far: day (yyyy-MM-dd) to bundle ID to usage.
     @Published private(set) var days: [String: [String: UsageRecord]] = [:]
     /// The day the tracker's numbers belong to. Every save goes to this day.
@@ -53,6 +54,18 @@ final class DataStore: ObservableObject {
         visitFiles[day] = file
         visits[day] = loaded
         return loaded
+    }
+
+    /// Time per link and hour of a day (yyyy-MM-dd).
+    func linkHours(on day: String) -> LinkHours {
+        if let known = linkHours[day] { return known }
+        var hours: LinkHours = [:]
+        for visit in visits(on: day) {
+            guard let link = visit.link else { continue }
+            hours[visit.app, default: [:]][link, default: [:]].merge(visit.hours, uniquingKeysWith: +)
+        }
+        linkHours[day] = hours
+        return hours
     }
 
     // MARK: Day helper
@@ -86,6 +99,7 @@ final class DataStore: ObservableObject {
     func flush(_ tracker: UsageTracker) {
         if tracker.visits != visits(on: activeDay) {
             visits[activeDay] = tracker.visits
+            linkHours[activeDay] = nil
             visitFiles[activeDay]?.save(tracker.visits)
         }
         days[activeDay] = tracker.usages.filter { $0.value.seconds > 0 }.mapValues { usage in

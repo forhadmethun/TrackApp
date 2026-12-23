@@ -16,9 +16,14 @@ enum TodaySummary {
     }
 
     static func seconds(
-        in category: AppCategory, _ usages: some Sequence<UsageTracker.AppUsage>, of categoryOf: (String) -> AppCategory
+        in category: AppCategory, _ usages: some Sequence<UsageTracker.AppUsage>, visits: [Visit] = [],
+        of categoryOf: (String) -> AppCategory, activity: (String) -> Activity = { Activity(name: $0, category: .browsing) }
     ) -> TimeInterval {
-        usages.filter { categoryOf($0.id) == category }.reduce(0) { $0 + $1.seconds }
+        var links: [String: [String: Int]] = [:]
+        for visit in visits { if let link = visit.link { links[visit.app, default: [:]][link, default: 0] += visit.seconds } }
+        return usages.reduce(0) {
+            $0 + (Activity.split($1.seconds, own: categoryOf($1.id), links: links[$1.id] ?? [:], activity: activity)[category] ?? 0)
+        }
     }
 
     /// All apps together, from the first used hour to now, and never fewer than 8 hours.
@@ -35,6 +40,7 @@ struct TodaySummaryView: View {
     @ObservedObject var hudState: HUDState
     let limits: LimitStore
     let categories: CategoryStore
+    let activities: ActivityStore
     let yesterdaySeconds: TimeInterval
     var openReports: () -> Void
     var openSettings: () -> Void
@@ -116,7 +122,9 @@ struct TodaySummaryView: View {
             ForEach(AppCategory.allCases) { category in
                 if let minutes = limits.goals[category.rawValue] {
                     let goal = TimeInterval(minutes * 60)
-                    let done = TodaySummary.seconds(in: category, tracker.usages.values, of: categories.category)
+                    let done = TodaySummary.seconds(
+                        in: category, tracker.usages.values, visits: tracker.visits,
+                        of: categories.category, activity: activities.activity)
                     ProgressView(value: min(done, goal), total: goal) {
                         HStack {
                             Text(category.name)
