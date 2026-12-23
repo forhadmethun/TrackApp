@@ -84,7 +84,8 @@ so connect a Mac first. In the app, open Settings and enter the same token and p
 The token stays in the Keychain or Keystore of the device. Without internet, the app
 shows the last known numbers and their age.
 
-It needs Node 22.13 or newer and Xcode 26.4 or newer with an iOS simulator:
+It needs Node 22.13 or newer, Xcode 26.4 or newer with an iOS simulator, and a
+current CocoaPods (`brew install cocoapods`):
 
 ```bash
 cd mobile
@@ -92,6 +93,26 @@ npm ci
 npm run check
 npm run ios
 ```
+
+### On your iPhone, for free
+
+An app signed with a free Apple Account stops opening after 7 days. A script installs
+it, and can do so again by itself before that. No saved data is lost.
+
+1. In Xcode, open Settings, Accounts, and add your Apple Account.
+2. On the iPhone, turn on Developer Mode under Settings, Privacy & Security, and
+   connect the iPhone by cable once.
+3. In `mobile`, copy `.env.example` to `.env.local` and fill in the two IDs.
+4. Run `./install-iphone.sh`. The first time, trust your developer profile on the
+   iPhone under Settings, General, VPN & Device Management.
+5. Run `./install-iphone.sh --schedule` to check every day and at login. It installs
+   again when 2 days or less are left, and shows a notification when less than a day
+   is left and that failed.
+
+`--schedule` adds a login item and keeps its own copy of this repository, because
+macOS keeps background jobs out of `~/Documents`. Both, and the log `install.log`, are
+in `~/Library/Application Support/TrackApp Mobile`. `./install-iphone.sh --unschedule`
+removes the login item and the copy.
 
 `Tests/Fixtures/device-days.json` is checked by the tests of both apps, so they show
 the same numbers.
