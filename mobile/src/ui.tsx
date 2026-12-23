@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text as NativeText, View, type TextProps } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text as NativeText, View, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as cache from './cache';
@@ -24,15 +24,16 @@ export function Text({ kind = 'body', secondary, style, ...props }: TextProps & 
   );
 }
 
-/** `wide` content uses the full width of a tablet, everything else stays readable. */
+/** iOS keeps the content clear of the status bar and tab bar itself. `wide` content uses the full width of a tablet, everything else stays readable. */
 export function Screen({ title, children, wide }: PropsWithChildren<{ title: string; wide?: ReactNode }>) {
-  const theme = useTheme(), insets = useSafeAreaInsets(), { isConnected, isSyncing, refresh } = useSync();
+  const theme = useTheme(), insets = useSafeAreaInsets(), top = Platform.OS === 'ios' ? 0 : insets.top, { isConnected, isSyncing, refresh } = useSync();
   return (
     <ScrollView
       style={{ backgroundColor: theme.background }}
-      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 72, paddingLeft: insets.left + 16, paddingRight: insets.right + 16, gap: 16 }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingTop: top + 16, paddingBottom: 24, paddingLeft: insets.left + 16, paddingRight: insets.right + 16, gap: 16 }}
       keyboardShouldPersistTaps="handled"
-      refreshControl={isConnected ? <RefreshControl refreshing={isSyncing} onRefresh={refresh} progressViewOffset={insets.top} /> : undefined}>
+      refreshControl={isConnected ? <RefreshControl refreshing={isSyncing} onRefresh={refresh} progressViewOffset={top} /> : undefined}>
       <View style={styles.readable}>
         <Text kind="title" accessibilityRole="header">{title}</Text>
       </View>
