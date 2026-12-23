@@ -28,6 +28,21 @@ final class PhoneVisitsTests: XCTestCase {
         XCTAssertEqual(visits(gain("a", 0), gain("com.apple.SpringBoard", 30), lose("com.apple.SpringBoard", 90)), [visit("a", 0, 30)])
     }
 
+    func testSystemScreensDoNotCount() {
+        for app in ["com.apple.SleepLockScreen", "com.apple.control-center", "com.apple.springboard.today-view"] {
+            XCTAssertEqual(visits(gain("a", 0), gain(app, 30), lose(app, 90)), [visit("a", 0, 30)])
+            XCTAssertEqual(PhoneVisits.cleaned([visit(app, 0, 60), visit("a", 60, 90)]), [visit("a", 60, 90)])
+        }
+    }
+
+    func testAVisitOfManyHoursNeedsItsOwnEnd() {
+        let night = 4.0 * 3600
+        // The phone was switched off while the app was open.
+        XCTAssertEqual(visits(gain("a", 0), gain("b", night), lose("b", night + 10)), [visit("b", Int(night), Int(night) + 10)])
+        XCTAssertEqual(visits(gain("a", 0), lose("a", night)), [visit("a", 0, Int(night))])
+        XCTAssertEqual(visits(gain("a", 0), gain("b", 3600)), [visit("a", 0, 3600)])
+    }
+
     func testVisitsUnderASecondAreSkipped() {
         XCTAssertEqual(visits(gain("a", 0.1), lose("a", 0.9)), [])
     }
@@ -58,6 +73,7 @@ final class PhoneVisitsTests: XCTestCase {
 
     func testMacIDs() {
         XCTAssertEqual(PhoneVisits.macID("com.google.chrome.ios"), "com.google.Chrome")
+        XCTAssertEqual(PhoneVisits.macID("com.apple.InCallService"), "com.apple.mobilephone")
         XCTAssertEqual(PhoneVisits.macID("com.example.app"), "com.example.app")
     }
 

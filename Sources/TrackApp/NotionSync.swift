@@ -216,7 +216,7 @@ final class NotionSync: ObservableObject {
             if let name = local?.apps[id]?.name, name != OtherDevices.shortName(id) { return }
             apps[id] = (app.value.name, app.value.category)
         }
-        others.add(PhoneVisits.macIDs(day.visits), date, of: device, name: others.names[device] ?? day.device, apps: unknown)
+        others.add(PhoneVisits.cleaned(day.visits), date, of: device, name: others.names[device] ?? day.device, apps: unknown)
     }
 
     private func upload(_ client: NotionClient, _ config: Config) async throws {

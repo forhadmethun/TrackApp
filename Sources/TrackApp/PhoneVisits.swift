@@ -4,13 +4,22 @@ import Foundation
 enum PhoneVisits {
     /// Seconds from 1970 to 2001.
     private static let epoch = 978_307_200
-    /// In front, but not used: the home screen.
-    private static let ignored: Set<String> = ["com.apple.SpringBoard"]
+    /// In front, but not used, like the home screen, the lock screen and Control Center.
+    private static let ignored: Set<String> = [
+        "com.apple.SleepLockScreen", "com.apple.control-center", "com.apple.ClockAngel", "com.apple.PosterBoard",
+        "com.apple.CarPlaySplashScreen", "com.apple.ContinuityCaptureShieldUI",
+    ]
+    /// Seconds after which a visit needs its own end. When a phone is switched off, the next app can come hours later.
+    private static let longest = 3 * 3600
+
+    private static func isIgnored(_ app: String) -> Bool {
+        ignored.contains(app) || app.lowercased().hasPrefix("com.apple.springboard")
+    }
 
     /// Phone apps that have another ID on the Mac, so both count as one app.
     private static let macIDs = [
         "com.apple.mobilesafari": "com.apple.Safari", "com.google.chrome.ios": "com.google.Chrome",
-        "com.apple.mobilemail": "com.apple.mail", "com.apple.facetime": "com.apple.FaceTime",
+        "com.apple.mobilemail": "com.apple.mail", "com.apple.InCallService": "com.apple.mobilephone", "com.apple.facetime": "com.apple.FaceTime",
         "com.tinyspeck.chatlyio": "com.tinyspeck.slackmacgap", "com.microsoft.Office.Outlook": "com.microsoft.Outlook",
         "com.microsoft.skype.teams": "com.microsoft.teams2", "us.zoom.videomeetings": "us.zoom.xos",
         "com.brave.ios.browser": "com.brave.Browser", "com.anthropic.claude": "com.anthropic.claudefordesktop",
@@ -18,8 +27,9 @@ enum PhoneVisits {
 
     static func macID(_ app: String) -> String { macIDs[app] ?? app }
 
-    static func macIDs(_ visits: [Visit]) -> [Visit] {
-        visits.map { Visit(app: macID($0.app), start: $0.start, end: $0.end, link: $0.link) }
+    /// Without system screens, and with the Mac's IDs.
+    static func cleaned(_ visits: [Visit]) -> [Visit] {
+        visits.filter { !isIgnored($0.app) }.map { Visit(app: macID($0.app), start: $0.start, end: $0.end, link: $0.link) }
     }
 
     /// An app that is still open gives no visit yet, because its end is not known.
@@ -33,7 +43,8 @@ enum PhoneVisits {
             // Coming to the front twice keeps the first start, and another app can't end this one by leaving.
             guard event.gained != (event.app == current.app) else { continue }
             let start = Int(current.time) + epoch, end = Int(event.time) + epoch
-            if end > start, !ignored.contains(current.app) { visits.append(Visit(app: current.app, start: start, end: end)) }
+            let isEndKnown = !event.gained || end - start <= longest
+            if end > start, isEndKnown, !isIgnored(current.app) { visits.append(Visit(app: current.app, start: start, end: end)) }
             open = event.gained ? event : nil
         }
         return visits

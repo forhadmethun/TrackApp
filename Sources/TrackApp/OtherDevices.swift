@@ -121,9 +121,9 @@ final class OtherDevices: ObservableObject {
     /// Adds visits to a day of a collected device. Saved time never shrinks, because macOS deletes its older records.
     func add(_ visits: [Visit], _ day: String, of device: String, name: String, apps info: [String: AppInfo]) {
         let old = self.day(day, of: device)
-        let saved = PhoneVisits.macIDs(old?.visits ?? [])
+        let saved = PhoneVisits.cleaned(old?.visits ?? [])
         // After a change of time zone, a visit can belong to another day than the one it is saved under.
-        let around = [-1, 1].flatMap { PhoneVisits.macIDs(self.day(Self.day(day, plus: $0), of: device)?.visits ?? []) }
+        let around = [-1, 1].flatMap { PhoneVisits.cleaned(self.day(Self.day(day, plus: $0), of: device)?.visits ?? []) }
         let merged = PhoneVisits.union(saved, PhoneVisits.without(visits, around))
         guard old != nil || !merged.isEmpty else { return }
         var value = old ?? DeviceDay(device: name, apps: [:], visits: [])

@@ -81,7 +81,7 @@ final class PhoneUsage: ObservableObject {
         }
         for (phone, device) in zip(phones, devices) {
             others.collected.insert(device.id)
-            let read = PhoneVisits.byDay(PhoneVisits.macIDs(phone.visits ?? []))
+            let read = PhoneVisits.byDay(PhoneVisits.cleaned(phone.visits ?? []))
             for day in Set(read.keys).union(names.isNew ? others.savedDays(of: device.id) : []).sorted() {
                 others.add(read[day] ?? [], day, of: device.id, name: device.name, apps: apps)
             }
