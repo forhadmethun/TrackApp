@@ -3,15 +3,18 @@ import SwiftUI
 /// One day from left to right, with a row per app, and the same day as a list.
 struct DayTimelineView: View {
     @ObservedObject var store: DataStore
+    @ObservedObject var others: OtherDevices
+    let device: DeviceFilter
     @ObservedObject var categories: CategoryStore
     @ObservedObject var activities: ActivityStore
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var showsShortVisits = false
 
     var body: some View {
-        let key = DataStore.dayString(for: day), records = store.days[key] ?? [:]
+        let key = DataStore.dayString(for: day), usage = DeviceUsage(store: store, others: others, filter: device)
+        let records = usage.records(on: key)
         let timeline = DayTimeline(
-            visits: store.visits(on: key), names: records.mapValues(\.appName), category: categories.category,
+            visits: usage.visits(on: key), names: records.mapValues(\.appName), category: categories.category,
             activity: activities.activity
         )
         ScrollView {
@@ -21,7 +24,7 @@ struct DayTimelineView: View {
                     ContentUnavailableView("No timeline for this day", systemImage: "calendar.day.timeline.left",
                                            description: Text("Visit times are saved from the day you installed this version."))
                 } else {
-                    totals(timeline, day: store.totalSeconds(on: day))
+                    totals(timeline, usage, key, records.values.reduce(0) { $0 + $1.seconds })
                     TimelineChart(timeline: timeline).id(key)
                     list(timeline)
                 }
@@ -51,9 +54,12 @@ struct DayTimelineView: View {
         day = Calendar.current.date(byAdding: .day, value: days, to: day)!
     }
 
-    private func totals(_ timeline: DayTimeline, day total: TimeInterval) -> some View {
+    private func totals(_ timeline: DayTimeline, _ usage: DeviceUsage, _ key: String, _ total: TimeInterval) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(TimeText.short(total)).font(.system(size: 28, weight: .bold)).monospacedDigit()
+            Text(TimeText.short(usage.screenSeconds(on: key))).font(.system(size: 28, weight: .bold)).monospacedDigit()
+            if let split = usage.split(on: key, thisMac: store.totalSeconds(on: day)) {
+                Text(split).foregroundStyle(.secondary)
+            }
             Text("First used \(TimeText.time(timeline.start)), last \(TimeText.time(timeline.end))")
                 .foregroundStyle(.secondary)
             let missing = total - TimeInterval(timeline.rows.reduce(0) { $0 + $1.seconds })
@@ -81,14 +87,15 @@ struct DayTimelineView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 160, alignment: .leading)
                         RoundedRectangle(cornerRadius: 3)
-                            .fill((timeline.activity(of: visit)?.category ?? names[visit.app]?.category ?? .other).color)
+                            .fill((timeline.activity(of: visit)?.category ?? names[[visit.app, visit.device]]?.category ?? .other).color)
                             .frame(width: 10, height: 10)
                             .accessibilityHidden(true)
-                        Text(names[visit.app]?.name ?? visit.app).lineLimit(1)
+                        Text(names[[visit.app, visit.device]]?.name ?? visit.app).lineLimit(1)
                         if let activity = timeline.activity(of: visit) {
                             Text(activity.name).lineLimit(1).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if let device = visit.device { Text(device).lineLimit(1).foregroundStyle(.secondary) }
                         Text(TimeText.brief(visit.seconds)).monospacedDigit().foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -128,19 +135,20 @@ private struct TimelineChart: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(timeline.rows) { row in
                         HStack(spacing: 8) {
-                            Image(nsImage: DataStore.icon(for: row.id) ?? NSWorkspace.shared.icon(for: .application))
+                            Image(nsImage: DataStore.icon(for: row.app) ?? NSWorkspace.shared.icon(for: .application))
                                 .resizable()
                                 .frame(width: 16, height: 16)
                                 .accessibilityHidden(true)
-                            Text(row.name).lineLimit(1)
+                            Text(row.name).lineLimit(1).layoutPriority(1)
+                            if let device = row.device { Text(device).lineLimit(1).foregroundStyle(.secondary) }
                             Spacer(minLength: 4)
-                            Text(TimeText.brief(row.seconds)).monospacedDigit().foregroundStyle(.secondary)
+                            Text(TimeText.brief(row.seconds)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                         }
                         .frame(height: Self.rowHeight)
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .frame(width: 220)
+                .frame(width: 240)
                 ScrollView(.horizontal) {
                     plot.frame(width: max(1, availableWidth * zoom),
                                height: Self.rowHeight * CGFloat(timeline.rows.count) + Self.axisHeight)
@@ -199,7 +207,7 @@ private struct TimelineChart: View {
     private var readout: String {
         guard let hovered, timeline.rows.indices.contains(hovered.row) else { return "Point at a block to see its times" }
         let visit = hovered.visit
-        let name = [timeline.rows[hovered.row].name, timeline.activity(of: visit)?.name].compactMap { $0 }.joined(separator: ", ")
+        let name = [timeline.rows[hovered.row].name, timeline.activity(of: visit)?.name, visit.device].compactMap { $0 }.joined(separator: ", ")
         return "\(name), \(TimeText.time(visit.start)) to \(TimeText.time(visit.end)), \(TimeText.brief(visit.seconds))"
     }
 }

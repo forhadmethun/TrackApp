@@ -1,6 +1,7 @@
 import Charts
 import SwiftUI
 
+@MainActor
 enum TodaySummary {
     struct Hour: Identifiable {
         let hour: Int
@@ -26,6 +27,18 @@ enum TodaySummary {
         }
     }
 
+    /// Today's apps here, plus the same day on other devices.
+    static func merge(_ usages: [String: UsageTracker.AppUsage], _ others: [DeviceDay]) -> [UsageTracker.AppUsage] {
+        others.reduce(into: usages) { usages, day in
+            for (id, app) in day.apps {
+                var usage = usages[id] ?? UsageTracker.AppUsage(id: id, name: app.name, icon: DataStore.icon(for: id), seconds: 0)
+                usage.seconds += TimeInterval(app.seconds)
+                usage.hours.merge(app.hours.mapValues(TimeInterval.init), uniquingKeysWith: +)
+                usages[id] = usage
+            }
+        }.map(\.value)
+    }
+
     /// All apps together, from the first used hour to now, and never fewer than 8 hours.
     static func hours(_ apps: [[Int: TimeInterval]], now: Int) -> [Hour] {
         let totals = apps.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: +) }
@@ -41,27 +54,39 @@ struct TodaySummaryView: View {
     let limits: LimitStore
     let categories: CategoryStore
     let activities: ActivityStore
-    let yesterdaySeconds: TimeInterval
+    let store: DataStore
+    @ObservedObject var others: OtherDevices
     var openReports: () -> Void
     var openSettings: () -> Void
     @State private var hoveredHour: Int?
-
-    private var hours: [TodaySummary.Hour] {
-        TodaySummary.hours(tracker.usages.values.map(\.hours), now: Calendar.current.component(.hour, from: Date()))
-    }
+    @State private var device = DeviceFilter.all
 
     var body: some View {
+        let devices = DeviceUsage(store: store, others: others, filter: device), today = DataStore.dayString()
+        let otherDays = devices.otherDays(on: today)
+        let visits = (devices.includesThisMac ? tracker.visits : []) + DeviceUsage.visits(otherDays)
+        let usages = TodaySummary.merge(devices.includesThisMac ? tracker.usages : [:], otherDays)
+        let overlap = otherDays.isEmpty ? 0 : DeviceUsage.overlap(visits).values.reduce(0, +)
+        let total = max(0, usages.reduce(0) { $0 + $1.seconds } - TimeInterval(overlap))
+        let yesterday = DataStore.dayString(for: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Today").font(.headline).foregroundStyle(.secondary)
-                Text(TimeText.short(tracker.totalSeconds)).font(.system(size: 36, weight: .bold)).monospacedDigit()
-                if let text = TodaySummary.difference(today: tracker.totalSeconds, yesterday: yesterdaySeconds) {
+                HStack {
+                    Text("Today").font(.headline).foregroundStyle(.secondary)
+                    Spacer()
+                    DevicePicker(others: others, selection: $device).labelsHidden().fixedSize()
+                }
+                Text(TimeText.short(total)).font(.system(size: 36, weight: .bold)).monospacedDigit()
+                if let split = devices.split(on: today, thisMac: tracker.totalSeconds) {
+                    Text(split).foregroundStyle(.secondary)
+                }
+                if let text = TodaySummary.difference(today: total, yesterday: devices.screenSeconds(on: yesterday)) {
                     Text(text).foregroundStyle(.secondary)
                 }
             }
-            byHour
-            topApps
-            if !limits.goals.isEmpty { goals }
+            byHour(TodaySummary.hours(usages.map(\.hours), now: Calendar.current.component(.hour, from: Date())))
+            topApps(usages.sorted { $0.seconds > $1.seconds }.prefix(5))
+            if !limits.goals.isEmpty { goals(usages, visits) }
             Divider()
             Toggle("Floating timer", isOn: $hudState.isVisible)
                 .toggleStyle(.switch)
@@ -74,9 +99,8 @@ struct TodaySummaryView: View {
         .frame(width: 300)
     }
 
-    private var byHour: some View {
-        let hours = hours
-        return VStack(alignment: .leading, spacing: 8) {
+    private func byHour(_ hours: [TodaySummary.Hour]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("By hour").font(.headline)
                 Spacer()
@@ -116,14 +140,14 @@ struct TodaySummaryView: View {
         }
     }
 
-    private var goals: some View {
+    private func goals(_ usages: [UsageTracker.AppUsage], _ visits: [Visit]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Goals").font(.headline)
             ForEach(AppCategory.allCases) { category in
                 if let minutes = limits.goals[category.rawValue] {
                     let goal = TimeInterval(minutes * 60)
                     let done = TodaySummary.seconds(
-                        in: category, tracker.usages.values, visits: tracker.visits,
+                        in: category, usages, visits: visits,
                         of: categories.category, activity: activities.activity)
                     ProgressView(value: min(done, goal), total: goal) {
                         HStack {
@@ -139,9 +163,8 @@ struct TodaySummaryView: View {
         }
     }
 
-    private var topApps: some View {
-        let apps = tracker.sortedTopApps.prefix(5)
-        return VStack(alignment: .leading, spacing: 10) {
+    private func topApps(_ apps: ArraySlice<UsageTracker.AppUsage>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Top apps").font(.headline)
             if apps.isEmpty { Text("Nothing tracked yet").foregroundStyle(.secondary) }
             ForEach(apps) { app in

@@ -20,6 +20,8 @@ final class UsageTracker: ObservableObject {
     @Published private(set) var currentBundleID: String?
     /// Time in the current app since switching to it. Idle pauses it; only another app restarts it.
     @Published private(set) var sessionSeconds: TimeInterval = 0
+    /// Today's time on other devices: device name to bundle ID to seconds.
+    @Published var elsewhere: [String: [String: TimeInterval]] = [:]
     /// Today's visits in order. Not published, because the numbers above already change with it.
     private(set) var visits: [Visit] = []
     private var sessionBundleID: String?
@@ -103,8 +105,10 @@ final class UsageTracker: ObservableObject {
         lastTimestamp = Date()
     }
 
+    /// The current app with today's time on all devices.
     var currentUsage: AppUsage? {
-        guard let id = currentBundleID else { return nil }
-        return usages[id]
+        guard let id = currentBundleID, var usage = usages[id] else { return nil }
+        for apps in elsewhere.values { usage.seconds += apps[id] ?? 0 }
+        return usage
     }
 }

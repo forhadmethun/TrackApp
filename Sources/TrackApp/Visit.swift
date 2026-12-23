@@ -7,6 +7,8 @@ struct Visit: Codable, Equatable {
     var end: Int
     /// Host and path of the open tab, for browsers the user turned on.
     var link: String?
+    /// Name of the other device it comes from. Nil for this Mac.
+    var device: String?
 
     var seconds: Int { end - start }
 

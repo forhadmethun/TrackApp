@@ -43,18 +43,27 @@ struct WebsitesList: View {
 
     private func row(_ link: String, _ seconds: Int) -> some View {
         HStack(spacing: 12) {
-            Text(link).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(link)
-            Spacer()
-            Button("Name Activity...") { naming = link }
+            if ActivityStore.isCode(link) {
+                Text("Pages on another device").foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                Text(link).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(link)
+                Spacer()
+                nameButton(link)
+            }
+            Text(TimeText.brief(seconds)).monospacedDigit().foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+        }
+        .controlSize(.small)
+    }
+
+    private func nameButton(_ link: String) -> some View {
+        Button("Name Activity...") { naming = link }
                 .popover(isPresented: Binding { naming == link } set: { if !$0 { naming = nil } }) {
                     ActivityForm(link: link, current: activities.activity(for: link)) {
                         activities.add($0)
                         naming = nil
                     }
                 }
-            Text(TimeText.brief(seconds)).monospacedDigit().foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
-        }
-        .controlSize(.small)
     }
 
     private func isOpen(_ activity: Activity) -> Binding<Bool> {

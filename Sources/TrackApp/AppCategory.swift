@@ -45,6 +45,8 @@ final class CategoryStore: ObservableObject {
     @Published private var chosen: [String: String]
     private var guesses: [String: AppCategory] = [:]
     private let defaults: UserDefaults
+    /// The category on another device, asked for apps this Mac doesn't have.
+    var elsewhere: (String) -> AppCategory? = { _ in nil }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -62,8 +64,9 @@ final class CategoryStore: ObservableObject {
 
     private func guess(_ bundleID: String) -> AppCategory {
         if let guess = guesses[bundleID] { return guess }
-        let declared = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            .flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String }
+        let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        if app == nil, let elsewhere = elsewhere(bundleID) { return elsewhere }
+        let declared = app.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String }
         let guess = AppCategory.guess(bundleID: bundleID, declared: declared)
         guesses[bundleID] = guess
         return guess

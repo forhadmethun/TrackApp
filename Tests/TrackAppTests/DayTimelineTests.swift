@@ -12,7 +12,7 @@ final class DayTimelineTests: XCTestCase {
 
     func testRowsAddUpPerAppWithTheLongestFirst() {
         let timeline = make()
-        XCTAssertEqual(timeline.rows.map(\.id), ["web", "code", "chat"])
+        XCTAssertEqual(timeline.rows.map(\.app), ["web", "code", "chat"])
         XCTAssertEqual(timeline.rows.map(\.seconds), [2100, 1190, 10])
         XCTAssertEqual(timeline.rows[1].name, "Code")
         XCTAssertEqual(timeline.rows[2].name, "chat")
@@ -29,6 +29,16 @@ final class DayTimelineTests: XCTestCase {
 
     func testLongerBreaksStaySeparate() {
         XCTAssertEqual(make().list(hidingUnder: 60).suffix(2).map(\.start), [1200, 9000])
+    }
+
+    func testDevicesStaySeparateAtTheSameTime() {
+        let timeline = DayTimeline(visits: [
+            Visit(app: "code", start: 0, end: 100), Visit(app: "code", start: 100, end: 900),
+            Visit(app: "code", start: 50, end: 500, device: "Work"), Visit(app: "code", start: 500, end: 600, device: "Work"),
+        ], names: [:]) { _ in .coding }
+        XCTAssertEqual(timeline.visits.map(\.device), [nil, "Work"])
+        XCTAssertEqual(timeline.rows.map(\.seconds), [900, 550])
+        XCTAssertEqual(timeline.end, 900)
     }
 
     func testVisitAtATime() {

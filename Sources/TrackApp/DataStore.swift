@@ -59,13 +59,16 @@ final class DataStore: ObservableObject {
     /// Time per link and hour of a day (yyyy-MM-dd).
     func linkHours(on day: String) -> LinkHours {
         if let known = linkHours[day] { return known }
-        var hours: LinkHours = [:]
-        for visit in visits(on: day) {
-            guard let link = visit.link else { continue }
-            hours[visit.app, default: [:]][link, default: [:]].merge(visit.hours, uniquingKeysWith: +)
-        }
+        let hours = Self.linkHours(visits(on: day))
         linkHours[day] = hours
         return hours
+    }
+
+    static func linkHours(_ visits: [Visit]) -> LinkHours {
+        visits.reduce(into: [:]) { hours, visit in
+            guard let link = visit.link else { return }
+            hours[visit.app, default: [:]][link, default: [:]].merge(visit.hours, uniquingKeysWith: +)
+        }
     }
 
     // MARK: Day helper

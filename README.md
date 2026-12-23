@@ -54,6 +54,8 @@ Open → Open. After that, regular double-click works.
   until you turn it on for a browser in Settings. Works in Safari, Chrome, Arc,
   Brave, Dia, Edge and Vivaldi. TrackApp skips private windows, except in Safari
   and Dia, which don't report them.
+- **Sync between Macs:** optional and free, through your own Notion page. The
+  timer, reports, goals and limits then count all your Macs. See below.
 - **Goals and limits:** a daily goal per category and a daily limit per app.
   Past a limit, the timer turns red and you get one notification that day.
 - **Idle and sleep:** time stops after 60 seconds without keyboard, mouse or
@@ -61,8 +63,26 @@ Open → Open. After that, regular double-click works.
   their app is in front.
 
 TrackApp needs no special permissions, except to ask a browser for its open page
-if you turn that on. Saved links leave out everything after `?` or `#`. Everything stays on your Mac, in
+if you turn that on. Saved links leave out everything after `?` or `#`. Without sync, everything stays on your Mac, in
 `~/Library/Application Support/com.tuum.trackapp`.
+
+## Sync between Macs
+
+1. On Notion's [connections page](https://app.notion.com/developers/connections),
+   create a connection with an API token.
+2. Make an empty Notion page. In its ••• menu, choose Connections and add yours.
+3. In TrackApp, open Settings, Sync. Paste the token and the page link, name the
+   Mac and click Connect.
+4. Do step 3 on the other Mac, with the same token and page.
+
+TrackApp creates two tables in that page. "TrackApp Usage" is for you: one row
+per day, Mac and app. Rows of type Website are part of their browser's time, so
+filter on type App before adding up. "TrackApp Days" is what the Macs read from
+each other, so leave it as it is.
+
+Notion gets app names, site and activity names, and times. It never gets links.
+The token stays in the Keychain. Numbers of the other Mac are up to about
+5 minutes old. The sidebar and the hourly notification show this Mac only.
 
 ## Project layout
 
@@ -76,6 +96,7 @@ Sources/TrackApp/
 ├── FloatingPanel.swift, SidebarView.swift               # sidebar
 ├── TodaySummaryView.swift   # panel under the menu bar icon
 ├── SettingsView.swift, LimitsView.swift, LimitStore.swift
+├── NotionSync.swift, NotionClient.swift, OtherDevices.swift, SyncSettingsView.swift   # sync
 ├── AppCategory.swift        # category of each app
 ├── BrowserTab.swift, ActivityStore.swift, Website*.swift   # websites
 └── Reports/                 # Reports window

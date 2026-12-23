@@ -36,8 +36,8 @@
 - `UsageTracker.visits: [Visit]`, `DataStore.visits(on day: String) -> [Visit]`
 - `DayTimeline(visits:names:category:)` with `rows`, `start`, `end`, `list(hidingUnder:)`
 
-- [ ] Tests: visits follow switches, idle and pauses; survive relaunch and midnight; damaged file; reset; display-awake check; rows and list.
-- [ ] Implement, check the rendered window, open the pull request, merge.
+- [x] Tests: visits follow switches, idle and pauses; survive relaunch and midnight; damaged file; reset; display-awake check; rows and list.
+- [x] Implement, check the rendered window, open the pull request, merge.
 
 ### Task 2: Websites (one pull request)
 
@@ -46,13 +46,15 @@
 - `BrowserTab.script(for bundleID:)`, `BrowserTab.link(from:)`
 - `ActivityStore.activity(for link:) -> (name, category)`
 
-- [ ] Tests: link cleaning, private windows, activity rules, polling, categories in goals and reports.
-- [ ] Implement, check against a real browser, open the pull request, merge.
+- [x] Tests: link cleaning, private windows, activity rules, polling, categories in goals and reports.
+- [x] Implement, open the pull request, merge.
+- [ ] Check against a real browser. Needs the owner to allow it in macOS.
 
 ### Task 3: Notion sync (one pull request)
 
 **Interfaces:**
 - `NotionClient(token:send:)`, `SyncEngine.sync()`, `RemoteDays` as the local copy of other devices
 
-- [ ] Tests with a fake Notion: first sync, only changed rows, lost reply, offline, too many requests, fresh install, overlap counted once.
-- [ ] Implement, open the pull request, merge. The live check needs the owner's token.
+- [x] Tests with a fake Notion: first sync, only changed rows, lost reply, offline, too many requests, fresh install, overlap counted once.
+- [x] Implement, open the pull request, merge.
+- [ ] Check against a real Notion page. Needs the owner's token.

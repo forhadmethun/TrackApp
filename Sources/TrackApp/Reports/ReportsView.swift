@@ -10,36 +10,61 @@ struct ReportsView: View {
     let store: DataStore
     let categories: CategoryStore
     let activities: ActivityStore
+    @ObservedObject var others: OtherDevices
     @State var page = Page.overview
+    @State private var device = DeviceFilter.all
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Page", selection: $page) {
-                ForEach(Page.allCases) { Text($0.rawValue).tag($0) }
+            HStack(spacing: 16) {
+                Picker("Page", selection: $page) {
+                    ForEach(Page.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                DevicePicker(others: others, selection: $device)
             }
-            .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
             .padding(.vertical, 12)
             Divider()
             switch page {
-            case .overview: OverviewView(store: store, categories: categories, activities: activities)
-            case .timeline: DayTimelineView(store: store, categories: categories, activities: activities)
+            case .overview: OverviewView(store: store, others: others, device: device, categories: categories, activities: activities)
+            case .timeline: DayTimelineView(store: store, others: others, device: device, categories: categories, activities: activities)
             }
         }
         .frame(minWidth: 760, minHeight: 480)
     }
 }
 
+/// Shown once another device has synced.
+struct DevicePicker: View {
+    @ObservedObject var others: OtherDevices
+    @Binding var selection: DeviceFilter
+
+    var body: some View {
+        if !others.names.isEmpty {
+            Picker("Device", selection: $selection) {
+                Text("All devices").tag(DeviceFilter.all)
+                Text("This Mac").tag(DeviceFilter.thisMac)
+                ForEach(others.names.sorted { $0.value < $1.value }, id: \.key) { Text($0.value).tag(DeviceFilter.other($0.key)) }
+            }
+        }
+    }
+}
+
 private struct OverviewView: View {
     @ObservedObject var store: DataStore
+    @ObservedObject var others: OtherDevices
+    let device: DeviceFilter
     @ObservedObject var categories: CategoryStore
     @ObservedObject var activities: ActivityStore
     @State private var filter = ReportFilter(days: ReportFilter.Preset.today.days(today: Date()))
 
     var body: some View {
-        let report = Report(days: store.days, filter: filter, category: categories.category,
-                            links: store.linkHours, activity: activities.activity)
+        let usage = DeviceUsage(store: store, others: others, filter: device), keys = filter.dayKeys
+        let report = Report(
+            days: Dictionary(uniqueKeysWithValues: keys.map { ($0, usage.records(on: $0)) }), filter: filter,
+            category: categories.category, links: usage.linkHours, activity: activities.activity, overlap: usage.overlap)
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 filters
@@ -50,13 +75,18 @@ private struct OverviewView: View {
                         .help("Average of the days with usage")
                     number("Busiest hour", report.busiestHour.map(TimeText.hour) ?? "None")
                 }
+                if report.overlap >= 60 {
+                    Label("\(TimeText.short(report.overlap)) on two devices at once counts once in the total. The chart and apps show it in full.",
+                          systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
                 if report.total > 0 {
                     UsageChart(report: report, isSingleDay: filter.isSingleDay) { day in
                         filter.days = day...day
                     }
                     apps(report.apps)
                     WebsitesList(
-                        report: WebsiteReport(links: filter.dayKeys.map(store.linkHours), hours: filter.hours,
+                        report: WebsiteReport(links: keys.map(usage.linkHours), hours: filter.hours,
                                               activity: activities.activity),
                         activities: activities)
                 } else {

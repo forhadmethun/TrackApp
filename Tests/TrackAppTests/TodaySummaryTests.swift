@@ -1,6 +1,7 @@
 import XCTest
 @testable import TrackApp
 
+@MainActor
 final class TodaySummaryTests: XCTestCase {
     func testDifferenceFromYesterday() {
         XCTAssertEqual(TodaySummary.difference(today: 3600, yesterday: 5400), "30m less than all of yesterday")

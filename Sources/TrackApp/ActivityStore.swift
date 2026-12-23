@@ -54,7 +54,16 @@ final class ActivityStore: ObservableObject {
         rules = defaults.data(forKey: "activityRules").flatMap { try? JSONDecoder().decode([Rule].self, from: $0) } ?? []
     }
 
+    /// Stands in for a link that must not leave its Mac. No link starts with "#".
+    nonisolated static func code(_ activity: Activity) -> String { "#\(activity.category.rawValue)#\(activity.name)" }
+
+    nonisolated static func isCode(_ link: String) -> Bool { link.hasPrefix("#") }
+
     func activity(for link: String) -> Activity {
+        if Self.isCode(link) {
+            let parts = link.split(separator: "#", maxSplits: 1)
+            return Activity(name: parts.count > 1 ? String(parts[1]) : "", category: AppCategory(rawValue: String(parts.first ?? "")) ?? .other)
+        }
         let host = Self.host(of: link)
         guard let rule = (rules + Self.known).first(where: { $0.matches(link, host: host) }) else {
             return Activity(name: host, category: .browsing)
