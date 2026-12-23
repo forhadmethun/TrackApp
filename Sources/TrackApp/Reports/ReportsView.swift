@@ -9,6 +9,7 @@ struct ReportsView: View {
 
     let store: DataStore
     let categories: CategoryStore
+    let activities: ActivityStore
     @State var page = Page.overview
 
     var body: some View {
@@ -22,8 +23,8 @@ struct ReportsView: View {
             .padding(.vertical, 12)
             Divider()
             switch page {
-            case .overview: OverviewView(store: store, categories: categories)
-            case .timeline: DayTimelineView(store: store, categories: categories)
+            case .overview: OverviewView(store: store, categories: categories, activities: activities)
+            case .timeline: DayTimelineView(store: store, categories: categories, activities: activities)
             }
         }
         .frame(minWidth: 760, minHeight: 480)
@@ -33,10 +34,12 @@ struct ReportsView: View {
 private struct OverviewView: View {
     @ObservedObject var store: DataStore
     @ObservedObject var categories: CategoryStore
+    @ObservedObject var activities: ActivityStore
     @State private var filter = ReportFilter(days: ReportFilter.Preset.today.days(today: Date()))
 
     var body: some View {
-        let report = Report(days: store.days, filter: filter, category: categories.category)
+        let report = Report(days: store.days, filter: filter, category: categories.category,
+                            links: store.linkHours, activity: activities.activity)
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 filters
@@ -52,6 +55,10 @@ private struct OverviewView: View {
                         filter.days = day...day
                     }
                     apps(report.apps)
+                    WebsitesList(
+                        report: WebsiteReport(links: filter.dayKeys.map(store.linkHours), hours: filter.hours,
+                                              activity: activities.activity),
+                        activities: activities)
                 } else {
                     ContentUnavailableView("No usage here", systemImage: "chart.bar",
                                            description: Text("Pick other days or hours."))

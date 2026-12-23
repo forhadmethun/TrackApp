@@ -24,10 +24,12 @@ final class UsageTracker: ObservableObject {
     private(set) var visits: [Visit] = []
     private var sessionBundleID: String?
     private var lastApp: String?
+    private var lastLink: String?
     private var lastTimestamp: Date = Date()
 
     /// `paused` keeps showing the app without counting, for while TrackApp's own windows are in use.
-    func tick(currentApp: NSRunningApplication?, paused: Bool = false, now: Date = Date()) {
+    /// `link` is the open tab when the app is a browser.
+    func tick(currentApp: NSRunningApplication?, link: String? = nil, paused: Bool = false, now: Date = Date()) {
         let elapsed = now.timeIntervalSince(lastTimestamp)
 
         if !paused, let lastID = lastApp, var entry = usages[lastID] {
@@ -36,7 +38,7 @@ final class UsageTracker: ObservableObject {
             entry.hours[Calendar.current.component(.hour, from: lastTimestamp), default: 0] += elapsed
             usages[lastID] = entry
             sessionSeconds += elapsed
-            addVisit(Visit(app: lastID, start: Self.wholeSeconds(lastTimestamp), end: Self.wholeSeconds(now)))
+            addVisit(Visit(app: lastID, start: Self.wholeSeconds(lastTimestamp), end: Self.wholeSeconds(now), link: lastLink))
         }
 
         if let app = currentApp, let bundleID = app.bundleIdentifier {
@@ -58,13 +60,18 @@ final class UsageTracker: ObservableObject {
             lastApp = nil
             if currentBundleID != nil { currentBundleID = nil }
         }
+        lastLink = link
         lastTimestamp = now
     }
 
     /// Makes the last visit longer when this one continues it.
     private func addVisit(_ visit: Visit) {
         guard visit.seconds > 0 else { return }
-        if let last = visits.last, last.app == visit.app, last.end == visit.start {
+        // The browser answers a moment after it comes to the front, so that moment belongs to the first link.
+        if let last = visits.last, last.app == visit.app, last.link == nil, last.end == visit.start, last.seconds <= 3 {
+            visits[visits.count - 1].link = visit.link
+        }
+        if let last = visits.last, last.app == visit.app, last.link == visit.link, last.end == visit.start {
             visits[visits.count - 1].end = visit.end
         } else {
             visits.append(visit)

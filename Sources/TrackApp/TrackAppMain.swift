@@ -26,13 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let hudState = HUDState()
     let panelController = FloatingPanelController()
     let hudController = AppTimerHUDController()
-    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore] in
-        SettingsView(state: hudState, limits: limits, store: dataStore)
+    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore, browserTab, activities] in
+        SettingsView(state: hudState, limits: limits, store: dataStore, browserTab: browserTab, activities: activities)
     }
     private let categories = CategoryStore()
     private let limits = LimitStore()
-    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", resizableFrom: NSSize(width: 860, height: 660)) { [dataStore, categories] in
-        ReportsView(store: dataStore, categories: categories)
+    private let browserTab = BrowserTab()
+    private let activities = ActivityStore()
+    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", resizableFrom: NSSize(width: 860, height: 660)) { [dataStore, categories, activities] in
+        ReportsView(store: dataStore, categories: categories, activities: activities)
     }
 
     // Timers
@@ -55,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 2. Start live tracking.
         monitor.onChange = { [weak self] app in
             guard let self else { return }
-            self.tracker.tick(currentApp: app, paused: self.isUsingOwnWindow)
+            self.tick(app)
         }
         monitor.start()
 
@@ -64,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             Task { @MainActor in
                 guard let self else { return }
                 self.dataStore.rollOverIfNeeded(self.tracker)
-                self.tracker.tick(currentApp: self.monitor.currentApp, paused: self.isUsingOwnWindow)
+                self.tick(self.monitor.currentApp)
                 if self.hourlyDigest.isDue(now: Date()) { self.sendHourlyDigest() }
                 self.notifyPassedLimit()
             }
@@ -85,6 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         // 5. Ask to send the hourly usage digest.
         requestNotificationPermission()
+    }
+
+    private func tick(_ app: NSRunningApplication?) {
+        let isPaused = isUsingOwnWindow
+        let link = browserTab.link(for: isPaused ? nil : app?.bundleIdentifier)
+        tracker.tick(currentApp: app, link: link, paused: isPaused)
     }
 
     // MARK: - Quit
@@ -215,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             hudState: hudState,
             limits: limits,
             categories: categories,
+            activities: activities,
             yesterdaySeconds: dataStore.totalSeconds(on: yesterday),
             openReports: { [weak self] in self?.showReports(); self?.summary.close() },
             openSettings: { [weak self] in self?.showSettings(); self?.summary.close() }

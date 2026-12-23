@@ -4,13 +4,15 @@ import SwiftUI
 struct DayTimelineView: View {
     @ObservedObject var store: DataStore
     @ObservedObject var categories: CategoryStore
+    @ObservedObject var activities: ActivityStore
     @State private var day = Calendar.current.startOfDay(for: Date())
     @State private var showsShortVisits = false
 
     var body: some View {
         let key = DataStore.dayString(for: day), records = store.days[key] ?? [:]
         let timeline = DayTimeline(
-            visits: store.visits(on: key), names: records.mapValues(\.appName), category: categories.category
+            visits: store.visits(on: key), names: records.mapValues(\.appName), category: categories.category,
+            activity: activities.activity
         )
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -79,10 +81,13 @@ struct DayTimelineView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 160, alignment: .leading)
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(names[visit.app]?.category.color ?? .gray)
+                            .fill((timeline.activity(of: visit)?.category ?? names[visit.app]?.category ?? .other).color)
                             .frame(width: 10, height: 10)
                             .accessibilityHidden(true)
                         Text(names[visit.app]?.name ?? visit.app).lineLimit(1)
+                        if let activity = timeline.activity(of: visit) {
+                            Text(activity.name).lineLimit(1).foregroundStyle(.secondary)
+                        }
                         Spacer()
                         Text(TimeText.brief(visit.seconds)).monospacedDigit().foregroundStyle(.secondary)
                     }
@@ -159,7 +164,7 @@ private struct TimelineChart: View {
                                            width: max(1.5, CGFloat(visit.seconds) * perSecond), height: Self.rowHeight - 10)
                         let isDimmed = hovered != nil && !(hovered?.row == index && hovered?.visit == visit)
                         context.fill(Path(roundedRect: block, cornerRadius: min(3, block.width / 2)),
-                                     with: .color(row.category.color.opacity(isDimmed ? 0.5 : 1)))
+                                     with: .color((timeline.activity(of: visit)?.category ?? row.category).color.opacity(isDimmed ? 0.5 : 1)))
                     }
                 }
             }
@@ -194,6 +199,7 @@ private struct TimelineChart: View {
     private var readout: String {
         guard let hovered, timeline.rows.indices.contains(hovered.row) else { return "Point at a block to see its times" }
         let visit = hovered.visit
-        return "\(timeline.rows[hovered.row].name), \(TimeText.time(visit.start)) to \(TimeText.time(visit.end)), \(TimeText.brief(visit.seconds))"
+        let name = [timeline.rows[hovered.row].name, timeline.activity(of: visit)?.name].compactMap { $0 }.joined(separator: ", ")
+        return "\(name), \(TimeText.time(visit.start)) to \(TimeText.time(visit.end)), \(TimeText.brief(visit.seconds))"
     }
 }
