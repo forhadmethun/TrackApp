@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.pwr_mgt
 
 @MainActor
 final class ActivityMonitor {
@@ -8,6 +9,7 @@ final class ActivityMonitor {
     private var observers: [NSObjectProtocol] = []
     private var idleTimer: Timer?
     private var isUserIdle = false
+    private var isAsleep = false
 
     private let idleThreshold: TimeInterval = 60
 
@@ -30,6 +32,7 @@ final class ActivityMonitor {
             object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.isAsleep = true
                 self?.update(nil)
             }
         })
@@ -39,6 +42,7 @@ final class ActivityMonitor {
             object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.isAsleep = false
                 self?.update(NSWorkspace.shared.frontmostApplication)
             }
         })
@@ -53,13 +57,33 @@ final class ActivityMonitor {
     }
 
     private func checkIdle() {
-        let nowIdle = Self.secondsSinceLastInput() > idleThreshold
+        guard !isAsleep else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        let nowIdle = Self.secondsSinceLastInput() > idleThreshold && !Self.keepsDisplayAwake(front)
         if nowIdle && !isUserIdle {
             isUserIdle = true
             update(nil)
-        } else if !nowIdle && isUserIdle {
+        } else if !nowIdle && (isUserIdle || currentApp == nil) {
+            // No app without being idle happens after unlocking the screen.
             isUserIdle = false
-            update(NSWorkspace.shared.frontmostApplication)
+            update(front)
+        }
+    }
+
+    /// Calls and videos keep the display awake, so time in them counts without any input.
+    /// Only the app in front matters: a keep-awake tool in the background is not use.
+    private static func keepsDisplayAwake(_ app: NSRunningApplication?) -> Bool {
+        var copied: Unmanaged<CFDictionary>?
+        guard let app, IOPMCopyAssertionsByProcess(&copied) == kIOReturnSuccess,
+              let assertions = copied?.takeRetainedValue() as? [Int: [[String: Any]]] else { return false }
+        return keepsDisplayAwake(pid: Int(app.processIdentifier), assertions: assertions)
+    }
+
+    static func keepsDisplayAwake(pid: Int, assertions: [Int: [[String: Any]]]) -> Bool {
+        (assertions[pid] ?? []).contains {
+            // The second name is the older one for the same request.
+            ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"].contains($0[kIOPMAssertionTypeKey] as? String)
+                && ($0[kIOPMAssertionLevelKey] as? Int ?? 0) > 0
         }
     }
 
@@ -72,6 +96,8 @@ final class ActivityMonitor {
     private func update(_ app: NSRunningApplication?) {
         // Our own windows must not end the session of the app being tracked.
         if app == NSRunningApplication.current { return }
+        // The lock screen is not use.
+        let app = app?.bundleIdentifier == "com.apple.loginwindow" ? nil : app
         currentApp = app
         onChange?(app)
     }

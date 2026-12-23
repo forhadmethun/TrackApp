@@ -48,14 +48,16 @@ Open → Open. After that, regular double-click works.
 - **Timer:** follows the window of the app you use. It shows today's time and
   the time since you switched to the app. Drag it anywhere, or set its spot,
   size, font, layout and opacity in Settings.
-- **Reports:** time per app and category for any days and hours.
+- **Reports:** time per app and category for any days and hours, and a timeline of
+  each day.
 - **Goals and limits:** a daily goal per category and a daily limit per app.
   Past a limit, the timer turns red and you get one notification that day.
 - **Idle and sleep:** time stops after 60 seconds without keyboard, mouse or
-  scroll input, and while the Mac sleeps.
+  scroll input, and while the Mac sleeps. Calls and videos keep counting while
+  their app is in front.
 
 TrackApp needs no special permissions. Everything stays on your Mac, in
-`~/Library/Application Support/com.tuum.trackapp/usage.json`.
+`~/Library/Application Support/com.tuum.trackapp`.
 
 ## Project layout
 

@@ -28,33 +28,31 @@ final class DataStore: ObservableObject {
         return dir.appendingPathComponent("usage.json")
     }()
 
-    private let fileURL: URL
+    private var file: JSONFile<StorageFile>
+    private let visitsFolder: URL
+    private var visitFiles: [String: JSONFile<[Visit]>] = [:]
+    private var visits: [String: [Visit]] = [:]
     /// Everything saved so far: day (yyyy-MM-dd) to bundle ID to usage.
     @Published private(set) var days: [String: [String: UsageRecord]] = [:]
     /// The day the tracker's numbers belong to. Every save goes to this day.
     private var activeDay: String
-    private var canSave = true
 
     init(fileURL: URL = DataStore.defaultURL, now: Date = Date()) {
-        self.fileURL = fileURL
+        file = JSONFile(url: fileURL)
+        visitsFolder = fileURL.deletingLastPathComponent().appendingPathComponent("visits", isDirectory: true)
+        try? FileManager.default.createDirectory(at: visitsFolder, withIntermediateDirectories: true)
         activeDay = Self.dayString(for: now)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-        do {
-            days = try JSONDecoder().decode(StorageFile.self, from: Data(contentsOf: fileURL)).days
-        } catch {
-            keepUnreadableFile(now: now)
-        }
+        days = file.load(now: now)?.days ?? [:]
     }
 
-    /// Moves a file that can't be read out of the way, so saving never destroys it.
-    private func keepUnreadableFile(now: Date) {
-        let kept = fileURL.deletingLastPathComponent()
-            .appendingPathComponent("usage-unreadable-\(Int(now.timeIntervalSince1970)).json")
-        do {
-            try FileManager.default.moveItem(at: fileURL, to: kept)
-        } catch {
-            canSave = false
-        }
+    /// The visits of a day (yyyy-MM-dd) in order, read once from its own file.
+    func visits(on day: String) -> [Visit] {
+        if let known = visits[day] { return known }
+        var file = JSONFile<[Visit]>(url: visitsFolder.appendingPathComponent("\(day).json"))
+        let loaded = file.load() ?? []
+        visitFiles[day] = file
+        visits[day] = loaded
+        return loaded
     }
 
     // MARK: Day helper
@@ -71,6 +69,7 @@ final class DataStore: ObservableObject {
 
     /// Seed tracker with today's persisted totals on launch.
     func restoreToday(into tracker: UsageTracker) {
+        tracker.restore(visits: visits(on: activeDay))
         guard let records = days[activeDay] else { return }
         for (bundleID, record) in records {
             tracker.restore(bundleID: bundleID,
@@ -85,11 +84,15 @@ final class DataStore: ObservableObject {
 
     /// Replace the active day's records with the tracker's numbers, which start from those records.
     func flush(_ tracker: UsageTracker) {
+        if tracker.visits != visits(on: activeDay) {
+            visits[activeDay] = tracker.visits
+            visitFiles[activeDay]?.save(tracker.visits)
+        }
         days[activeDay] = tracker.usages.filter { $0.value.seconds > 0 }.mapValues { usage in
             let hours = usage.hours.mapValues { Int($0.rounded()) }.filter { $0.value > 0 }
             return UsageRecord(appName: usage.name, seconds: usage.seconds, hours: hours.isEmpty ? nil : hours)
         }
-        save()
+        file.save(StorageFile(days: days))
     }
 
     /// On a new date, close the old day and continue with what is already saved for the new one.
@@ -100,13 +103,6 @@ final class DataStore: ObservableObject {
         tracker.reset()
         activeDay = today
         restoreToday(into: tracker)
-    }
-
-    // MARK: Private
-
-    private func save() {
-        guard canSave, let data = try? JSONEncoder().encode(StorageFile(days: days)) else { return }
-        try? data.write(to: fileURL, options: .atomic)
     }
 
     static func icon(for bundleID: String) -> NSImage? {
