@@ -52,7 +52,9 @@ struct Report {
         var total: Double { seconds.values.reduce(0, +) }
     }
 
+    /// Time on two devices at once counts once here, but fully in `apps` and `bars`.
     private(set) var total = 0.0
+    private(set) var overlap = 0.0
     /// Per day that has usage, so days before TrackApp was installed don't lower it.
     private(set) var average = 0.0
     private(set) var busiestHour: Int?
@@ -65,7 +67,8 @@ struct Report {
     init(
         days: [String: [String: UsageRecord]], filter: ReportFilter, category: (String) -> AppCategory,
         links: (_ day: String) -> LinkHours = { _ in [:] },
-        activity: (_ link: String) -> Activity = { Activity(name: $0, category: .browsing) }
+        activity: (_ link: String) -> Activity = { Activity(name: $0, category: .browsing) },
+        overlap: (_ day: String) -> [Int: Int] = { _ in [:] }
     ) {
         let calendar = Calendar.current
         var apps: [String: App] = [:], hourTotals: [Int: Double] = [:], daysWithUsage = 0
@@ -102,11 +105,13 @@ struct Report {
             }
             if bar.total > 0 { daysWithUsage += 1 }
             total += bar.total
+            self.overlap += Double(overlap(key).filter { filter.hours.contains($0.key) }.values.reduce(0, +))
             if isIncomplete, filter.isSingleDay || !filter.isAllDay { incompleteDays += 1 }
             if !filter.isSingleDay { bars.append(bar) }
             day = calendar.date(byAdding: .day, value: 1, to: day)!
         }
 
+        total = max(0, total - self.overlap)
         average = daysWithUsage > 0 ? total / Double(daysWithUsage) : 0
         busiestHour = hourTotals.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
         self.apps = apps.values.sorted { ($0.seconds, $1.name) > ($1.seconds, $0.name) }

@@ -1,6 +1,6 @@
 # TrackApp: timeline, websites and sync
 
-Status: approved 2026-12-23
+Status: built 2026-12-23
 Date: 2026-12-23
 
 ## Why
@@ -119,10 +119,11 @@ iTerm2         36m     ░░░░░░░░░░░░░░░████
 ### Notion
 
 - TrackApp creates two tables in the chosen page:
-  - **Usage:** one row per day, device and app or activity. Columns: Key, Day, Device, App, Activity, Category, Minutes, Hours. Browser rows have their activities as separate rows marked "Part of", so summing apps in Notion does not count them twice.
-  - **Timeline:** one row per day and device, with all visits as compact text. Notion allows 2,000 characters per text object and 100 objects, which is about 200,000 characters. A busy day is estimated at 20,000.
-- Each device writes only its own rows, so there are no conflicts. A row is found by its key: day, device ID and app ID. The device ID is random and stored locally.
-- Every 5 minutes, and when Reports opens: send changed rows, then fetch rows of other devices edited since the last sync into a local copy. All views read the local copy.
+  - **TrackApp Usage:** one row per day, device and app or activity, for reading in Notion. Columns: Key, Day, Device, Type, App, Activity, Category, Minutes, Hours. Activities have the type "Website" and are part of their browser's row, so filter on "App" before adding up. TrackApp never reads this table.
+  - **TrackApp Days:** one row per day and device, with apps, hours and visits as compressed text. This is all that other devices read, so fetching a day is one row. A simulated day with 4,000 visits fits in a quarter of what Notion allows.
+- Each device writes only its own rows, so there are no conflicts. A row is found by its key: day, device ID and app ID. The device ID is a hash of the Mac's hardware ID, so a fresh install finds its old rows.
+- Before creating a row, look it up by key. That prevents duplicates after a lost reply.
+- Every 2.5 minutes, and when Reports opens: fetch rows of other devices edited since the last sync into a local copy, then send changed rows. All views read the local copy. Both Macs together are then at most about 5 minutes behind.
 - Stay below 3 requests a second. On "too many requests", wait as long as Notion says. After a failure, try again at the next sync.
 - The first sync uploads all saved days in the background.
 - No new dependencies: `URLSession` and the Keychain API are enough.

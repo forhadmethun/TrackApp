@@ -97,7 +97,7 @@ struct AppTimerHUDView: View {
             Text(TimeText.clock(usage.seconds, seconds: settings.showsSeconds))
                 .font(font(1, .bold))
                 .foregroundStyle(.primary)
-                .help("Today in \(usage.name)")
+                .help("Today in \(usage.name)\(split(usage))")
             if settings.showsSession {
                 Text(TimeText.clock(tracker.sessionSeconds, seconds: settings.showsSeconds))
                     .font(font(0.77, .medium))
@@ -107,6 +107,14 @@ struct AppTimerHUDView: View {
         }
         .monospacedDigit()
         .contentTransition(.numericText())
+    }
+
+    /// ": This Mac 1h 02m, Work 40m" when another device used the app today.
+    private func split(_ usage: UsageTracker.AppUsage) -> String {
+        let others = tracker.elsewhere.compactMap { device, apps in apps[usage.id].map { (device, $0) } }.sorted { $0 < $1 }
+        guard !others.isEmpty else { return "" }
+        let here = usage.seconds - others.reduce(0) { $0 + $1.1 }
+        return ": " + ([("This Mac", here)] + others).map { "\($0) \(TimeText.short($1))" }.joined(separator: ", ")
     }
 
     private func font(_ scale: CGFloat, _ weight: Font.Weight) -> Font {

@@ -26,20 +26,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let hudState = HUDState()
     let panelController = FloatingPanelController()
     let hudController = AppTimerHUDController()
-    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore, browserTab, activities] in
-        SettingsView(state: hudState, limits: limits, store: dataStore, browserTab: browserTab, activities: activities)
+    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore, browserTab, activities, sync] in
+        SettingsView(state: hudState, limits: limits, store: dataStore, browserTab: browserTab, activities: activities, sync: sync)
     }
     private let categories = CategoryStore()
     private let limits = LimitStore()
     private let browserTab = BrowserTab()
     private let activities = ActivityStore()
-    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", resizableFrom: NSSize(width: 860, height: 660)) { [dataStore, categories, activities] in
-        ReportsView(store: dataStore, categories: categories, activities: activities)
+    private let others = OtherDevices()
+    private lazy var sync = NotionSync(store: dataStore, others: others, categories: categories, activities: activities)
+    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", resizableFrom: NSSize(width: 860, height: 660)) { [dataStore, categories, activities, others] in
+        ReportsView(store: dataStore, categories: categories, activities: activities, others: others)
     }
 
     // Timers
     var tickTimer: Timer?
     var flushTimer: Timer?
+    private var syncTimer: Timer?
     private var hourlyDigest = HourlyDigest(now: Date())
 
     // Menu bar
@@ -67,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 guard let self else { return }
                 self.dataStore.rollOverIfNeeded(self.tracker)
                 self.tick(self.monitor.currentApp)
+                let elsewhere = self.others.seconds(on: DataStore.dayString())
+                if self.tracker.elsewhere != elsewhere { self.tracker.elsewhere = elsewhere }
                 if self.hourlyDigest.isDue(now: Date()) { self.sendHourlyDigest() }
                 self.notifyPassedLimit()
             }
@@ -79,13 +84,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
         }
 
-        // 4. Show UI.
+        // 4. Sync every 2.5 minutes, so the other Mac is at most about 5 minutes behind.
+        categories.elsewhere = { [others] in others.categories[$0] }
+        syncNow()
+        syncTimer = Timer.scheduledTimer(withTimeInterval: 150, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.syncNow() }
+        }
+
+        // 5. Show UI.
         panelController.show(tracker: tracker, hudState: hudState)
         hudController.show(tracker: tracker, state: hudState, limits: limits)
         setupStatusBar()
         setupMainMenu()
 
-        // 5. Ask to send the hourly usage digest.
+        // 6. Ask to send the hourly usage digest.
         requestNotificationPermission()
     }
 
@@ -105,6 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func flushNow() {
         dataStore.flush(tracker)
+    }
+
+    private func syncNow() {
+        guard sync.config != nil else { return }
+        flushNow()
+        Task { await sync.sync() }
     }
 
     // MARK: - Hourly notifications
@@ -217,14 +235,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func showSummary(under button: NSStatusBarButton) {
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
         let content = NSHostingController(rootView: TodaySummaryView(
             tracker: tracker,
             hudState: hudState,
             limits: limits,
             categories: categories,
             activities: activities,
-            yesterdaySeconds: dataStore.totalSeconds(on: yesterday),
+            store: dataStore,
+            others: others,
             openReports: { [weak self] in self?.showReports(); self?.summary.close() },
             openSettings: { [weak self] in self?.showSettings(); self?.summary.close() }
         ))
@@ -268,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // MARK: - Menu actions
 
     @objc func showSettings()     { flushNow(); settingsWindow.show() }
-    @objc func showReports()      { flushNow(); reportsWindow.show() }
+    @objc func showReports()      { flushNow(); syncNow(); reportsWindow.show() }
     @objc func toggleSidebar()    { panelController.toggleVisibility() }
     @objc func toggleHUDAction()  { hudState.isVisible.toggle() }
     @objc func resetStats() {
