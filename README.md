@@ -6,42 +6,32 @@ keeps the history, and attaches a small timer to the window you work in.
 ## Requirements
 
 - macOS 14 (Sonoma) or newer
-- Xcode 15+ command-line tools (Swift 5.9+)
+- Xcode 15 or newer, or only Apple's Command Line Tools: `xcode-select --install`
 
-## Build
+## Install or update
 
 ```bash
+git clone https://github.com/forhadmethun/TrackApp.git
+cd TrackApp
 ./build.sh
-```
-
-This compiles the Swift package in release mode, assembles
-`TrackApp.app` in the project root, and ad-hoc signs it.
-
-## Install / Run
-
-```bash
-# Run in place
-open ./TrackApp.app
-
-# Or install to /Applications
-mv ./TrackApp.app /Applications/
 open /Applications/TrackApp.app
 ```
 
+`build.sh` builds the app, quits a running TrackApp and replaces the one in
+`/Applications`. To update, run `git pull` in that folder, then the last two
+commands again. Your saved times and settings stay.
+
+The app is signed with your own code signing certificate if the Mac has one.
+Without one, macOS may ask for permissions again after an update.
+
 A small hourglass appears in the menu bar. The sidebar floats top-right
-of your main display by default — drag it anywhere; position is remembered.
+of your main display by default. Drag it anywhere; its position is remembered.
 
 ### Menu bar icon
 
 - **Click:** today's summary, with buttons for Reports and Settings.
 - **Right-click** or Control-click: show or hide the sidebar and the timer,
   reset today's stats, launch at login, quit.
-
-### First-launch Gatekeeper prompt
-
-Because the app is not notarized by Apple, macOS may
-say "TrackApp is from an unidentified developer." Right-click the app →
-Open → Open. After that, regular double-click works.
 
 ## Features
 
@@ -63,7 +53,8 @@ Open → Open. After that, regular double-click works.
   their app is in front.
 
 TrackApp needs no special permissions, except to ask a browser for its open page
-if you turn that on. Saved links leave out everything after `?` or `#`. Without sync, everything stays on your Mac, in
+if you turn that on. Saved links leave out everything after `?` or `#`. Without
+sync, everything stays on your Mac, in
 `~/Library/Application Support/com.tuum.trackapp`.
 
 ## Sync between Macs
@@ -73,7 +64,8 @@ if you turn that on. Saved links leave out everything after `?` or `#`. Without 
 2. Make an empty Notion page. In its ••• menu, choose Connections and add yours.
 3. In TrackApp, open Settings, Sync. Paste the token and the page link, name the
    Mac and click Connect.
-4. Do step 3 on the other Mac, with the same token and page.
+4. Install TrackApp on the other Mac and do step 3 there, with the same token
+   and page but another name.
 
 TrackApp creates two tables in that page. "TrackApp Usage" is for you: one row
 per day, Mac and app. Rows of type Website are part of their browser's time, so
