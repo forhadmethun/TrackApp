@@ -110,7 +110,7 @@ it, and can do so again by itself before that. No saved data is lost.
    is left and that failed.
 
 `--schedule` adds a login item and keeps its own copy of this repository, because
-macOS keeps background jobs out of `~/Documents`. Both, and the log `install.log`, are
+macOS keeps background jobs out of `~/Documents`. The copy and the log `install.log` are
 in `~/Library/Application Support/TrackApp Mobile`. `./install-iphone.sh --unschedule`
 removes the login item and the copy.
 
