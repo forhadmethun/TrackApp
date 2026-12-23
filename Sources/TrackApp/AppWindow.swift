@@ -6,14 +6,15 @@ import SwiftUI
 final class AppWindow {
     private let title: String
     private let autosaveName: String
-    private let isResizable: Bool
+    private let resizableFrom: NSSize?
     private let content: () -> AnyView
     private var window: NSWindow?
 
-    init(_ title: String, autosaveName: String, isResizable: Bool = false, content: @escaping () -> some View) {
+    /// With `resizableFrom` the window opens at that size and can be resized. Otherwise it fits its content.
+    init(_ title: String, autosaveName: String, resizableFrom: NSSize? = nil, content: @escaping () -> some View) {
         self.title = title
         self.autosaveName = autosaveName
-        self.isResizable = isResizable
+        self.resizableFrom = resizableFrom
         self.content = { AnyView(content()) }
     }
 
@@ -27,8 +28,9 @@ final class AppWindow {
     private func make() -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: content()))
         window.title = title
-        window.styleMask = isResizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable]
+        window.styleMask = resizableFrom != nil ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable]
         window.isReleasedWhenClosed = false
+        if let resizableFrom { window.setContentSize(resizableFrom) }
         window.center()
         window.setFrameAutosaveName(autosaveName)
         return window

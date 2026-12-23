@@ -1,13 +1,11 @@
 # TrackApp
 
-A native macOS app-usage tracker. Floating, draggable, collapsible sidebar
-that shows live time-spent per app with a premium frosted-glass look.
-
-MVP v0.1 — first iteration.
+A native macOS app-usage tracker. It shows how long you use each app today,
+keeps the history, and attaches a small timer to the window you work in.
 
 ## Requirements
 
-- macOS 13 (Ventura) or newer
+- macOS 14 (Sonoma) or newer
 - Xcode 15+ command-line tools (Swift 5.9+)
 
 ## Build
@@ -33,11 +31,11 @@ open /Applications/TrackApp.app
 A small hourglass appears in the menu bar. The sidebar floats top-right
 of your main display by default — drag it anywhere; position is remembered.
 
-### Menu bar actions
+### Menu bar icon
 
-- Show / Hide Sidebar (⌘S while menu open)
-- Reset Today's Stats (⌘R)
-- Quit TrackApp (⌘Q)
+- **Click:** today's summary, with buttons for Reports and Settings.
+- **Right-click** or Control-click: show or hide the sidebar and the timer,
+  reset today's stats, launch at login, quit.
 
 ### First-launch Gatekeeper prompt
 
@@ -45,40 +43,34 @@ Because the app is ad-hoc signed (not Developer-ID notarized), macOS may
 say "TrackApp is from an unidentified developer." Right-click the app →
 Open → Open. After that, regular double-click works.
 
+## Features
+
+- **Timer:** follows the window of the app you use. It shows today's time and
+  the time since you switched to the app. Drag it anywhere, or set its spot,
+  size, font, layout and opacity in Settings.
+- **Reports:** time per app and category for any days and hours.
+- **Goals and limits:** a daily goal per category and a daily limit per app.
+  Past a limit, the timer turns red and you get one notification that day.
+- **Idle and sleep:** time stops after 60 seconds without keyboard, mouse or
+  scroll input, and while the Mac sleeps.
+
+TrackApp needs no special permissions. Everything stays on your Mac, in
+`~/Library/Application Support/com.tuum.trackapp/usage.json`.
+
 ## Project layout
 
 ```
-track-app/
-├── Package.swift
-├── Sources/TrackApp/
-│   ├── TrackAppMain.swift      # @main + AppDelegate + status bar
-│   ├── ActivityMonitor.swift   # NSWorkspace listener + idle detection
-│   ├── UsageTracker.swift      # per-app time aggregation
-│   ├── FloatingPanel.swift     # NSPanel host for the sidebar
-│   └── SidebarView.swift       # SwiftUI premium UI
-├── Resources/Info.plist        # LSUIElement = true (menu-bar-only)
-└── build.sh                    # build + bundle + sign
+Sources/TrackApp/
+├── TrackAppMain.swift       # app delegate, menu bar icon, notifications
+├── ActivityMonitor.swift    # active app, idle and sleep
+├── UsageTracker.swift       # today's time per app
+├── DataStore.swift          # saved days
+├── AppTimerHUD*.swift, HUD*.swift, WindowFinder.swift   # floating timer
+├── FloatingPanel.swift, SidebarView.swift               # sidebar
+├── TodaySummaryView.swift   # panel under the menu bar icon
+├── SettingsView.swift, LimitsView.swift, LimitStore.swift
+├── AppCategory.swift        # category of each app
+└── Reports/                 # Reports window
 ```
 
-## What's in this iteration
-
-- Active-app detection via `NSWorkspace.didActivateApplicationNotification`
-- 60-second idle threshold (no counting while AFK)
-- Sleep/wake aware (pauses on sleep)
-- Floating `NSPanel` — always on top, visible across all Spaces and full-screen apps
-- Drag from anywhere in the sidebar to reposition
-- Position persisted in `UserDefaults`
-- Collapse/expand with spring animation
-- Live progress rings around app icons (% of session)
-- Frosted-glass background, layered shadows, hover micro-interactions
-- Pulsing "Live" indicator
-- Numeric text content transitions for smooth tickers
-
-## Not in this iteration (planned)
-
-- Persistence across launches (SwiftData — currently session-only)
-- Daily/weekly history and charts
-- App categories
-- Goals and limits
-- Launch-at-login
-- App icon (currently uses default)
+Run the tests with `swift test`.
