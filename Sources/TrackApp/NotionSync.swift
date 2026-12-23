@@ -6,7 +6,8 @@ import IOKit
 ///
 /// "TrackApp Days" has one row per device and day, with everything the other devices need.
 /// "TrackApp Usage" has one row per app and website activity, for reading in Notion. TrackApp never reads it.
-/// Each device writes only its own rows, so there are no conflicts.
+/// Each device writes only its own rows, so there are no conflicts. Macs that collect the same phone
+/// add its visits up, so they end with the same row.
 @MainActor
 final class NotionSync: ObservableObject {
     struct Config: Codable, Equatable {
@@ -104,8 +105,7 @@ final class NotionSync: ObservableObject {
         running?.cancel()
         await running?.value
         try tokens.save(token)
-        // Names go into a Notion select, which allows no commas.
-        let name = String(device.replacingOccurrences(of: ",", with: " ").trimmingCharacters(in: .whitespaces).prefix(50))
+        let name = Self.deviceName(device)
         if config?.daysTable != days {
             state = State()
             others.clear()
@@ -132,6 +132,11 @@ final class NotionSync: ObservableObject {
     private func save(_ config: Config?) {
         self.config = config
         defaults.set(config.flatMap { try? JSONEncoder().encode($0) }, forKey: "notionSync")
+    }
+
+    /// Names go into a Notion select, which allows no commas.
+    static func deviceName(_ name: String) -> String {
+        String(name.replacingOccurrences(of: ",", with: " ").trimmingCharacters(in: .whitespaces).prefix(50))
     }
 
     static func pageID(from link: String) -> String? {
@@ -195,14 +200,40 @@ final class NotionSync: ObservableObject {
             guard key.count == 2, key[0].wholeMatch(of: #/\d{4}-\d{2}-\d{2}/#) != nil,
                   key[1].wholeMatch(of: #/[0-9a-f]{12}/#) != nil, key[1] != deviceID,
                   let day = DeviceDay(packed: Self.plainText(row, "Data")) else { return }
-            others.save(day, key[0], of: key[1])
+            if others.collected.contains(key[1]) {
+                add(day, key[0], of: key[1])
+            } else {
+                others.save(day, key[0], of: key[1])
+            }
         }
+    }
+
+    /// Adds what Notion has about a phone to what this Mac collected.
+    private func add(_ day: DeviceDay, _ date: String, of device: String) {
+        let local = others.day(date, of: device)
+        let unknown = day.apps.reduce(into: [String: OtherDevices.AppInfo]()) { apps, app in
+            let id = PhoneVisits.macID(app.key)
+            if let name = local?.apps[id]?.name, name != OtherDevices.shortName(id) { return }
+            apps[id] = (app.value.name, app.value.category)
+        }
+        others.add(PhoneVisits.macIDs(day.visits), date, of: device, name: others.names[device] ?? day.device, apps: unknown)
     }
 
     private func upload(_ client: NotionClient, _ config: Config) async throws {
         let all = needsAllDays
         let days = all ? store.days.keys.sorted(by: >) : store.days.keys.sorted(by: >).prefix(2).map { $0 }
-        let rows = days.flatMap { self.rows(for: $0, config) }
+        var rows = days.flatMap { self.rows(for: $0, deviceID, deviceDay($0, config), config) }
+        var checked = Set(days.map { "\($0)|\(deviceID)" })
+        for device in others.collected.sorted() {
+            let saved = others.savedDays(of: device), recent = Set(saved.prefix(7))
+            // A phone's time arrives late, and turning it on adds weeks at once.
+            for day in saved where all || recent.contains(day) || state.rows["\(day)|\(device)"] == nil {
+                guard var value = others.day(day, of: device) else { continue }
+                for id in value.apps.keys { value.apps[id]?.category = categories.category(for: id) }
+                rows += self.rows(for: day, device, value, config)
+                checked.insert("\(day)|\(device)")
+            }
+        }
         let wanted = Set(rows.map(\.key))
         var changed = rows.filter { state.rows[$0.key]?.hash != $0.hash }
 
@@ -238,7 +269,7 @@ final class NotionSync: ObservableObject {
             changed.removeFirst()
         }
         // Rows of these days that no longer have time, for example after a reset or a renamed activity.
-        for (key, sent) in state.rows where !wanted.contains(key) && days.contains(String(key.prefix(10))) {
+        for (key, sent) in state.rows where !wanted.contains(key) && checked.contains(String(key.prefix(23))) {
             do {
                 try await client.call("PATCH", "pages/\(sent.page)", ["in_trash": true])
             } catch let error as NotionError where error.isGone {}
@@ -263,16 +294,16 @@ final class NotionSync: ObservableObject {
         return DeviceDay(device: config.device, apps: apps, visits: visits)
     }
 
-    private func rows(for day: String, _ config: Config) -> [Row] {
-        var value = deviceDay(day, config), packed = value.packed
+    private func rows(for day: String, _ device: String, _ value: DeviceDay, _ config: Config) -> [Row] {
+        var value = value, packed = value.packed
         if packed.count > 100 * 2000 {
             value.visits = []
             packed = value.packed
         }
-        let key = "\(day)|\(deviceID)"
+        let key = "\(day)|\(device)"
         func row(_ key: String, _ table: String, seconds: Int, hash: Data, _ extra: [String: Any]) -> Row {
             let common: [String: Any] = [
-                "Key": ["title": Self.text(key)], "Day": ["date": ["start": day]], "Device": ["select": ["name": config.device]],
+                "Key": ["title": Self.text(key)], "Day": ["date": ["start": day]], "Device": ["select": ["name": value.device]],
                 "Hours": ["number": (Double(seconds) / 36).rounded() / 100],
             ]
             return Row(key: key, table: table, properties: common.merging(extra) { $1 }, hash: Self.hash(hash))
@@ -281,7 +312,7 @@ final class NotionSync: ObservableObject {
             // Whole minutes, so a row changes at most once a minute.
             let minutes = seconds / 60
             return row(key, config.usageTable, seconds: minutes * 60,
-                       hash: Data("\(config.device)|\(app)|\(activity)|\(category)|\(minutes)".utf8), [
+                       hash: Data("\(value.device)|\(app)|\(activity)|\(category)|\(minutes)".utf8), [
                 "Type": ["select": ["name": activity.isEmpty ? "App" : "Website"]],
                 "App": ["rich_text": Self.text(app)], "Activity": ["rich_text": Self.text(activity)],
                 "Category": ["select": ["name": category.name]], "Minutes": ["number": minutes],
@@ -336,7 +367,7 @@ final class NotionSync: ObservableObject {
         try? Date(string, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     }
 
-    nonisolated private static func hash(_ data: Data) -> String {
+    nonisolated static func hash(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }

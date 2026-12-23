@@ -215,6 +215,100 @@ final class NotionSyncTests: XCTestCase {
         XCTAssertEqual(notion.rows("TrackApp Days").count, 2)
     }
 
+    // MARK: Phones
+
+    func testAPhoneAppearsOnTheOtherMacUnderItsName() async throws {
+        let personal = try await mac("a", "Personal", [day: ["code": 3600]]), work = try await mac("b", "Work")
+        collect(personal, day, [visit("yt", 0, 600)])
+        await personal.sync.sync()
+        await work.sync.sync()
+        XCTAssertEqual(work.others.names, [id("a"): "Personal", phone: "Phone"])
+        XCTAssertEqual(work.others.day(day, of: phone)?.apps["yt"]?.seconds, 600)
+        XCTAssertEqual(notion.rows("TrackApp Usage").count, 2)
+        XCTAssertEqual(Set(notion.rows("TrackApp Usage").map { deviceColumn($0) }), ["Personal", "Phone"])
+    }
+
+    func testLateDataUpdatesYesterdaysRow() async throws {
+        let mac = try await mac("a", "Personal", [day: ["code": 3600], "2026-12-24": ["code": 60]])
+        collect(mac, day, [visit("yt", 0, 600)])
+        collect(mac, "2026-12-24", [visit("yt", 86_400, 86_460)])
+        await mac.sync.sync()
+        await mac.sync.sync()
+        collect(mac, day, [visit("yt", 600, 900)])
+        await mac.sync.sync()
+        let row = notion.rows("TrackApp Days").first { FakeNotion.text($0, "Key") == "\(day)|\(phone)" }
+        XCTAssertEqual(row.flatMap { DeviceDay(packed: FakeNotion.text($0, "Data")) }?.seconds, 900)
+    }
+
+    func testWeeksAddedAtOnceAreAllSent() async throws {
+        let mac = try await mac("a", "Personal", [day: ["code": 3600]])
+        await mac.sync.sync()
+        for number in 1...20 { collect(mac, String(format: "2026-11-%02d", number), [visit("yt", number * 100, number * 100 + 70)]) }
+        await mac.sync.sync()
+        XCTAssertEqual(notion.rows("TrackApp Days").count, 21)
+    }
+
+    func testCleaningUpOneDeviceLeavesTheOther() async throws {
+        let first = try await mac("a", "Personal", [day: ["code": 3600]])
+        collect(first, day, [visit("yt", 0, 600)])
+        await first.sync.sync()
+        XCTAssertEqual(notion.rows("TrackApp Usage").count, 2)
+        // Only this Mac's time is reset.
+        try first.write([day: [:]])
+        let next = try make("a")
+        await next.sync.sync()
+        XCTAssertEqual(notion.rows("TrackApp Usage").map { FakeNotion.text($0, "App") }, ["yt"])
+        XCTAssertEqual(notion.rows("TrackApp Days").count, 2)
+    }
+
+    func testTwoMacsWithTheSamePhoneAgreeAndStopWriting() async throws {
+        let personal = try await mac("a", "Personal"), work = try await mac("b", "Work")
+        collect(personal, day, [visit("yt", 0, 600), visit("old", 700, 800)])
+        collect(work, day, [visit("yt", 60, 600), visit("new", 900, 990)])
+        for _ in 0..<3 {
+            await personal.sync.sync()
+            await work.sync.sync()
+        }
+        let expected = [visit("yt", 0, 600), visit("old", 700, 800), visit("new", 900, 990)]
+        XCTAssertEqual(personal.others.day(day, of: phone)?.visits, expected)
+        XCTAssertEqual(work.others.day(day, of: phone)?.visits, expected)
+        let writes = notion.writes()
+        await personal.sync.sync()
+        await work.sync.sync()
+        XCTAssertEqual(notion.writes(), writes)
+        XCTAssertEqual(notion.rows("TrackApp Days").count, 1)
+    }
+
+    func testAFreshInstallGetsOldPhoneDaysBack() async throws {
+        let first = try await mac("a", "Personal"), old = "2026-10-01"
+        collect(first, old, [visit("yt", 0, 600)], apps: ["yt": ("YouTube", .browsing)])
+        await first.sync.sync()
+        for collectsFirst in [true, false] {
+            let name = collectsFirst ? "b" : "c", again = try await mac(name, "New")
+            if collectsFirst { collect(again, day, [visit("x", 0, 60)]) }
+            await again.sync.sync()
+            if !collectsFirst { collect(again, day, [visit("x", 0, 60)]) }
+            await again.sync.sync()
+            XCTAssertEqual(again.others.day(old, of: phone)?.apps["yt"],
+                           .init(name: "YouTube", seconds: 600, hours: visit("yt", 0, 600).hours, category: .browsing))
+        }
+        XCTAssertEqual(notion.rows("TrackApp Days").count, 2)
+    }
+
+    func testDisconnectKeepsThePhone() async throws {
+        let personal = try await mac("a", "Personal", [day: ["code": 3600]]), work = try await mac("b", "Work")
+        collect(work, day, [visit("yt", 0, 600)])
+        await personal.sync.sync()
+        await work.sync.sync()
+        XCTAssertEqual(work.others.names.count, 2)
+        await work.sync.disconnect()
+        XCTAssertEqual(work.others.names, [phone: "Phone"])
+        XCTAssertNil(work.others.day(day, of: id("a")))
+        let relaunched = try make("b")
+        XCTAssertEqual(relaunched.others.names, [phone: "Phone"])
+        XCTAssertEqual(relaunched.others.day(day, of: phone)?.seconds, 600)
+    }
+
     // MARK: Totals
 
     func testOverlapCountsOncePerExtraDevice() {
@@ -282,6 +376,22 @@ final class NotionSyncTests: XCTestCase {
         }
     }
 
+    private let phone = "0123456789ab"
+
+    /// What `PhoneUsage` does with the visits it read.
+    private func collect(_ mac: Mac, _ day: String, _ visits: [Visit], apps: [String: OtherDevices.AppInfo] = [:]) {
+        mac.others.collected.insert(phone)
+        mac.others.add(visits, day, of: phone, name: "Phone", apps: apps)
+    }
+
+    private func visit(_ app: String, _ start: Int, _ end: Int) -> Visit {
+        Visit(app: app, start: 1_798_000_000 + start, end: 1_798_000_000 + end)
+    }
+
+    private func deviceColumn(_ row: FakeNotion.Page) -> String? {
+        ((row.properties["Device"] as? [String: Any])?["select"] as? [String: Any])?["name"] as? String
+    }
+
     private func id(_ name: String) -> String { String(repeating: name, count: 12) }
     private var tokens: [String: String] = [:]
 
@@ -292,9 +402,11 @@ final class NotionSyncTests: XCTestCase {
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let store = DataStore(fileURL: folder.appendingPathComponent("usage.json"))
-        let others = OtherDevices(folder: folder.appendingPathComponent("devices")), activities = ActivityStore(defaults: defaults)
+        let others = OtherDevices(folder: folder.appendingPathComponent("devices"), defaults: defaults), activities = ActivityStore(defaults: defaults)
+        let categories = CategoryStore(defaults: defaults)
+        categories.elsewhere = { others.categories[$0] }
         let sync = NotionSync(
-            store: store, others: others, categories: CategoryStore(defaults: defaults), activities: activities, deviceID: id(name),
+            store: store, others: others, categories: categories, activities: activities, deviceID: id(name),
             tokens: TokenStore { self.tokens[name] } save: { self.tokens[name] = $0 } delete: { self.tokens[name] = nil },
             defaults: defaults, stateURL: folder.appendingPathComponent("sync-state.json"), makeClient: notion.client)
         return Mac(folder: folder, store: store, others: others, activities: activities, sync: sync) { self.tokens[name] }

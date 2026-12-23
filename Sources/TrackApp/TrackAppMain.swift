@@ -26,14 +26,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let hudState = HUDState()
     let panelController = FloatingPanelController()
     let hudController = AppTimerHUDController()
-    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore, browserTab, activities, sync] in
-        SettingsView(state: hudState, limits: limits, store: dataStore, browserTab: browserTab, activities: activities, sync: sync)
+    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore, browserTab, activities, sync, phone] in
+        SettingsView(state: hudState, limits: limits, store: dataStore, browserTab: browserTab, activities: activities, sync: sync,
+                     phone: phone)
     }
     private let categories = CategoryStore()
     private let limits = LimitStore()
     private let browserTab = BrowserTab()
     private let activities = ActivityStore()
     private let others = OtherDevices()
+    private lazy var phone = PhoneUsage(others: others)
     private lazy var sync = NotionSync(store: dataStore, others: others, categories: categories, activities: activities)
     private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", resizableFrom: NSSize(width: 860, height: 660)) { [dataStore, categories, activities, others] in
         ReportsView(store: dataStore, categories: categories, activities: activities, others: others)
@@ -43,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var tickTimer: Timer?
     var flushTimer: Timer?
     private var syncTimer: Timer?
+    private var phoneTimer: Timer?
     private var hourlyDigest = HourlyDigest(now: Date())
 
     // Menu bar
@@ -89,6 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         syncNow()
         syncTimer = Timer.scheduledTimer(withTimeInterval: 150, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.syncNow() }
+        }
+        Task { await phone.refresh() }
+        phoneTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.phone.refresh() }
         }
 
         // 5. Show UI.
