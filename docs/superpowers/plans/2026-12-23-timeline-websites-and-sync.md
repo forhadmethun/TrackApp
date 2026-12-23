@@ -48,7 +48,7 @@
 
 - [x] Tests: link cleaning, private windows, activity rules, polling, categories in goals and reports.
 - [x] Implement, open the pull request, merge.
-- [ ] Check against a real browser. Needs the owner to allow it in macOS.
+- [x] Check against a real browser (Chrome).
 
 ### Task 3: Notion sync (one pull request)
 
