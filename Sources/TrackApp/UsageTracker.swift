@@ -20,6 +20,8 @@ final class UsageTracker: ObservableObject {
     @Published private(set) var currentBundleID: String?
     /// Time in the current app since switching to it. Idle pauses it; only another app restarts it.
     @Published private(set) var sessionSeconds: TimeInterval = 0
+    /// Today's visits in order. Not published, because the numbers above already change with it.
+    private(set) var visits: [Visit] = []
     private var sessionBundleID: String?
     private var lastApp: String?
     private var lastTimestamp: Date = Date()
@@ -34,6 +36,7 @@ final class UsageTracker: ObservableObject {
             entry.hours[Calendar.current.component(.hour, from: lastTimestamp), default: 0] += elapsed
             usages[lastID] = entry
             sessionSeconds += elapsed
+            addVisit(Visit(app: lastID, start: Self.wholeSeconds(lastTimestamp), end: Self.wholeSeconds(now)))
         }
 
         if let app = currentApp, let bundleID = app.bundleIdentifier {
@@ -58,6 +61,18 @@ final class UsageTracker: ObservableObject {
         lastTimestamp = now
     }
 
+    /// Makes the last visit longer when this one continues it.
+    private func addVisit(_ visit: Visit) {
+        guard visit.seconds > 0 else { return }
+        if let last = visits.last, last.app == visit.app, last.end == visit.start {
+            visits[visits.count - 1].end = visit.end
+        } else {
+            visits.append(visit)
+        }
+    }
+
+    private static func wholeSeconds(_ date: Date) -> Int { Int(date.timeIntervalSince1970.rounded()) }
+
     var sortedTopApps: [AppUsage] {
         usages.values.sorted { $0.seconds > $1.seconds }
     }
@@ -71,8 +86,11 @@ final class UsageTracker: ObservableObject {
         usages[bundleID] = AppUsage(id: bundleID, name: name, icon: icon, seconds: seconds, hours: hours)
     }
 
+    func restore(visits: [Visit]) { self.visits = visits }
+
     func reset() {
         usages = [:]
+        visits = []
         lastApp = nil
         currentBundleID = nil
         lastTimestamp = Date()

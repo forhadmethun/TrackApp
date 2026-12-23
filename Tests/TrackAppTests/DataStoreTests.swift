@@ -71,7 +71,7 @@ final class DataStoreTests: XCTestCase {
         try write("{ broken")
         let (store, tracker) = launch(date(23, 10))
         store.flush(tracker)
-        let others = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0 != "usage.json" }
+        let others = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains("unreadable") }
         XCTAssertEqual(others.count, 1)
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(others[0]), encoding: .utf8), "{ broken")
     }

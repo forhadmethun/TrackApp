@@ -14,6 +14,16 @@ enum TimeText {
         return h > 0 ? String(format: "%dh %02dm", h, m) : "\(m)m"
     }
 
+    /// Like `short`, but "45s" under a minute.
+    static func brief(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds)s" : short(TimeInterval(seconds))
+    }
+
+    /// "9:41 AM" or "09:41", as the region writes it.
+    static func time(_ secondsSince1970: Int) -> String {
+        Date(timeIntervalSince1970: TimeInterval(secondsSince1970)).formatted(date: .omitted, time: .shortened)
+    }
+
     /// "9 AM" or "09", as the region writes it. Hour 24 is midnight.
     static func hour(_ hour: Int) -> String {
         // A fixed winter day, so a clock change can't shift the label.

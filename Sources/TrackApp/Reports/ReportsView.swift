@@ -2,6 +2,35 @@ import Charts
 import SwiftUI
 
 struct ReportsView: View {
+    enum Page: String, CaseIterable, Identifiable {
+        case overview = "Overview", timeline = "Timeline"
+        var id: Self { self }
+    }
+
+    let store: DataStore
+    let categories: CategoryStore
+    @State var page = Page.overview
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Page", selection: $page) {
+                ForEach(Page.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, 12)
+            Divider()
+            switch page {
+            case .overview: OverviewView(store: store, categories: categories)
+            case .timeline: DayTimelineView(store: store, categories: categories)
+            }
+        }
+        .frame(minWidth: 760, minHeight: 480)
+    }
+}
+
+private struct OverviewView: View {
     @ObservedObject var store: DataStore
     @ObservedObject var categories: CategoryStore
     @State private var filter = ReportFilter(days: ReportFilter.Preset.today.days(today: Date()))
@@ -31,7 +60,6 @@ struct ReportsView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minWidth: 760, minHeight: 480)
     }
 
     // MARK: - Filters
