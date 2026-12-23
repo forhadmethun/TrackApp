@@ -31,7 +31,7 @@ struct ReportsView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minWidth: 680, idealWidth: 860, minHeight: 480, idealHeight: 680)
+        .frame(minWidth: 760, minHeight: 480)
     }
 
     // MARK: - Filters

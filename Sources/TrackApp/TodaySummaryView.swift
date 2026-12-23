@@ -15,6 +15,12 @@ enum TodaySummary {
         return "\(TimeText.short(abs(difference))) \(difference > 0 ? "more" : "less") than all of yesterday"
     }
 
+    static func seconds(
+        in category: AppCategory, _ usages: some Sequence<UsageTracker.AppUsage>, of categoryOf: (String) -> AppCategory
+    ) -> TimeInterval {
+        usages.filter { categoryOf($0.id) == category }.reduce(0) { $0 + $1.seconds }
+    }
+
     /// All apps together, from the first used hour to now, and never fewer than 8 hours.
     static func hours(_ apps: [[Int: TimeInterval]], now: Int) -> [Hour] {
         let totals = apps.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: +) }
@@ -27,6 +33,8 @@ enum TodaySummary {
 struct TodaySummaryView: View {
     @ObservedObject var tracker: UsageTracker
     @ObservedObject var hudState: HUDState
+    let limits: LimitStore
+    let categories: CategoryStore
     let yesterdaySeconds: TimeInterval
     var openReports: () -> Void
     var openSettings: () -> Void
@@ -47,6 +55,7 @@ struct TodaySummaryView: View {
             }
             byHour
             topApps
+            if !limits.goals.isEmpty { goals }
             Divider()
             Toggle("Floating timer", isOn: $hudState.isVisible)
                 .toggleStyle(.switch)
@@ -72,7 +81,8 @@ struct TodaySummaryView: View {
                 }
             }
             Chart(hours) { hour in
-                BarMark(x: .value("Hour", String(hour.hour)), y: .value("Minutes", hour.seconds / 60), width: .ratio(0.7))
+                // The hour that repeats when clocks go back can hold more than 60 minutes.
+                BarMark(x: .value("Hour", String(hour.hour)), y: .value("Minutes", min(60, hour.seconds / 60)), width: .ratio(0.7))
                     .foregroundStyle(AppCategory.coding.color)
                     .opacity(hoveredHour == nil || hoveredHour == hour.hour ? 1 : 0.5)
                     .accessibilityLabel(TimeText.hour(hour.hour))
@@ -97,6 +107,27 @@ struct TodaySummaryView: View {
                 }
             }
             .frame(height: 90)
+        }
+    }
+
+    private var goals: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Goals").font(.headline)
+            ForEach(AppCategory.allCases) { category in
+                if let minutes = limits.goals[category.rawValue] {
+                    let goal = TimeInterval(minutes * 60)
+                    let done = TodaySummary.seconds(in: category, tracker.usages.values, of: categories.category)
+                    ProgressView(value: min(done, goal), total: goal) {
+                        HStack {
+                            Text(category.name)
+                            Spacer()
+                            if done >= goal { Image(systemName: "checkmark.circle.fill").accessibilityLabel("Reached") }
+                            Text("\(TimeText.short(done)) of \(TimeText.short(goal))").monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(category.color)
+                }
+            }
         }
     }
 

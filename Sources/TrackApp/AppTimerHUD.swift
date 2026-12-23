@@ -17,11 +17,11 @@ final class AppTimerHUDController {
     private var followedWindow: NSRect?
     private var lastWindowChange = Date.distantPast
 
-    func show(tracker: UsageTracker, state: HUDState) {
+    func show(tracker: UsageTracker, state: HUDState, limits: LimitStore) {
         self.tracker = tracker
         self.state = state
 
-        let hosting = NSHostingView(rootView: AppTimerHUDView(tracker: tracker, state: state) { [weak self] size in
+        let hosting = NSHostingView(rootView: AppTimerHUDView(tracker: tracker, state: state, limits: limits) { [weak self] size in
             // Resizing the window from inside a layout pass is not allowed.
             DispatchQueue.main.async { self?.contentSizeChanged(size) }
         })

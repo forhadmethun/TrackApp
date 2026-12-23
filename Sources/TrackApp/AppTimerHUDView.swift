@@ -3,11 +3,15 @@ import SwiftUI
 struct AppTimerHUDView: View {
     @ObservedObject var tracker: UsageTracker
     @ObservedObject var state: HUDState
+    @ObservedObject var limits: LimitStore
     var onResize: (CGSize) -> Void
     @State private var hovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private var settings: TimerSettings { state.settings }
     private var size: CGFloat { settings.size }
+    private var passedLimit: TimeInterval? { tracker.currentUsage.flatMap(limits.passedLimit) }
+    private var secondary: AnyShapeStyle { passedLimit == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.85)) }
 
     var body: some View {
         content
@@ -20,10 +24,13 @@ struct AppTimerHUDView: View {
             .animation(.easeOut(duration: 0.25), value: tracker.currentUsage == nil)
             .onHover { hovered = $0 }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // White text on the red background, also in light mode.
+            .environment(\.colorScheme, passedLimit == nil ? colorScheme : .dark)
     }
 
     private var background: some View {
         VisualEffectBackground()
+            .overlay { if passedLimit != nil { Color(red: 0.70, green: 0.15, blue: 0.12) } }
             .clipShape(Capsule(style: .continuous))
             .overlay(
                 Capsule(style: .continuous)
@@ -44,6 +51,13 @@ struct AppTimerHUDView: View {
             HStack(spacing: size * 0.65) {
                 if state.layout != .timeOnly { appIcon(usage.icon) }
                 if state.layout == .full { labels(usage) }
+                if let passedLimit {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: size))
+                        .foregroundStyle(.white)
+                        .help("Over your limit of \(TimeText.short(passedLimit)) for \(usage.name)")
+                        .accessibilityLabel("Over the daily limit")
+                }
                 times(usage)
                 buttons
             }
@@ -73,7 +87,7 @@ struct AppTimerHUDView: View {
             if settings.showsSession {
                 Text("This session")
                     .font(font(0.77, .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondary)
             }
         }
     }
@@ -87,7 +101,7 @@ struct AppTimerHUDView: View {
             if settings.showsSession {
                 Text(TimeText.clock(tracker.sessionSeconds, seconds: settings.showsSeconds))
                     .font(font(0.77, .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(secondary)
                     .help("Since you switched to \(usage.name)")
             }
         }
@@ -130,7 +144,7 @@ struct AppTimerHUDView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(secondary)
                 .frame(width: 18, height: 18)
                 .background(.white.opacity(hovered ? 0.18 : 0.06), in: Circle())
         }

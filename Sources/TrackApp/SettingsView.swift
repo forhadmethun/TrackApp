@@ -1,6 +1,32 @@
 import SwiftUI
 
 struct SettingsView: View {
+    let state: HUDState
+    let limits: LimitStore
+    let store: DataStore
+    @State private var showsLimits = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Section", selection: $showsLimits) {
+                Text("Timer").tag(false)
+                Text("Goals and Limits").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 16)
+            if showsLimits {
+                LimitsView(limits: limits, store: store)
+            } else {
+                TimerSettingsView(state: state)
+            }
+        }
+        .frame(width: 460, height: 690)
+    }
+}
+
+private struct TimerSettingsView: View {
     @ObservedObject var state: HUDState
 
     private static let columns = ["left", "center", "right"], rows = ["Top", "Middle", "Bottom"]
@@ -55,7 +81,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440, height: 640)
     }
 
     private var spots: some View {

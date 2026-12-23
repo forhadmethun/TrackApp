@@ -26,11 +26,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let hudState = HUDState()
     let panelController = FloatingPanelController()
     let hudController = AppTimerHUDController()
-    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState] in
-        SettingsView(state: hudState)
+    private lazy var settingsWindow = AppWindow("TrackApp Settings", autosaveName: "settings") { [hudState, limits, dataStore] in
+        SettingsView(state: hudState, limits: limits, store: dataStore)
     }
     private let categories = CategoryStore()
-    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", isResizable: true) { [dataStore, categories] in
+    private let limits = LimitStore()
+    private lazy var reportsWindow = AppWindow("TrackApp Reports", autosaveName: "reports", resizableFrom: NSSize(width: 860, height: 660)) { [dataStore, categories] in
         ReportsView(store: dataStore, categories: categories)
     }
 
@@ -65,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 self.dataStore.rollOverIfNeeded(self.tracker)
                 self.tracker.tick(currentApp: self.monitor.currentApp, paused: self.isUsingOwnWindow)
                 if self.hourlyDigest.isDue(now: Date()) { self.sendHourlyDigest() }
+                self.notifyPassedLimit()
             }
         }
 
@@ -77,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         // 4. Show UI.
         panelController.show(tracker: tracker, hudState: hudState)
-        hudController.show(tracker: tracker, state: hudState)
+        hudController.show(tracker: tracker, state: hudState, limits: limits)
         setupStatusBar()
         setupMainMenu()
 
@@ -104,6 +106,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // Earlier versions scheduled a repeating digest with fixed text.
         center.removePendingNotificationRequests(withIdentifiers: ["trackapp.hourly"])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    private func notifyPassedLimit() {
+        guard !isUsingOwnWindow, let usage = tracker.currentUsage, let limit = limits.passedLimit(usage),
+              limits.shouldNotify(usage, day: DataStore.dayString()) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "\(usage.name) limit reached"
+        content.body = "You set a limit of \(TimeText.short(limit)) a day."
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "trackapp.limit.\(usage.id)", content: content, trigger: nil)
+        )
     }
 
     private func sendHourlyDigest() {
@@ -199,6 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let content = NSHostingController(rootView: TodaySummaryView(
             tracker: tracker,
             hudState: hudState,
+            limits: limits,
+            categories: categories,
             yesterdaySeconds: dataStore.totalSeconds(on: yesterday),
             openReports: { [weak self] in self?.showReports(); self?.summary.close() },
             openSettings: { [weak self] in self?.showSettings(); self?.summary.close() }
@@ -242,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     // MARK: - Menu actions
 
-    @objc func showSettings()     { settingsWindow.show() }
+    @objc func showSettings()     { flushNow(); settingsWindow.show() }
     @objc func showReports()      { flushNow(); reportsWindow.show() }
     @objc func toggleSidebar()    { panelController.toggleVisibility() }
     @objc func toggleHUDAction()  { hudState.isVisible.toggle() }

@@ -19,4 +19,10 @@ final class TodaySummaryTests: XCTestCase {
         XCTAssertEqual(TodaySummary.hours([[16: 60]], now: 16).map(\.hour), Array(9...16))
         XCTAssertEqual(TodaySummary.hours([], now: 2).map(\.hour), Array(0...7))
     }
+
+    func testGoalCountsOnlyAppsInTheCategory() {
+        let usages = ["code", "term", "chat"].map { UsageTracker.AppUsage(id: $0, name: $0, icon: nil, seconds: 100) }
+        let seconds = TodaySummary.seconds(in: .coding, usages) { $0 == "chat" ? .communication : .coding }
+        XCTAssertEqual(seconds, 200)
+    }
 }
