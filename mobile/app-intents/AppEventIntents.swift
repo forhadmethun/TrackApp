@@ -19,6 +19,7 @@ struct AppOpenedIntent: AppIntent {
         let events = try await EventLog.shared.add(AppEvent(app: app, time: now))
         let text = todayText(app: app, seconds: todaySeconds(events, app: app, now: now))
         await Banners.show(text)
+        await Banners.planIsSaved()
         return .result(value: text)
     }
 }
@@ -30,6 +31,7 @@ struct AppClosedIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         _ = try await EventLog.shared.add(AppEvent(app: nil, time: Date.now.timeIntervalSince1970))
+        await Banners.planIsSaved()
         return .result()
     }
 }

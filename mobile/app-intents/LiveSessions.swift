@@ -60,6 +60,28 @@ func todayText(app: String, seconds: Double) -> String {
     return "\(app): \(time) today on this iPhone"
 }
 
+struct LaterBanner: Equatable {
+    /// Seconds from now.
+    var after: Double
+    var text: String
+}
+
+private let bannerInterval = 300.0
+private let longestWithBanners = 7200.0
+
+/// The banners to show while the running app stays open.
+func laterBanners(_ events: [AppEvent], now: Double) -> [LaterBanner] {
+    guard let running = sessions(events, now: now).last, running.isOpen else { return [] }
+    // Without any close, nothing would stop the banners after leaving the app.
+    let longest = events.contains { $0.app == nil } ? longestWithBanners : longestWithoutClose
+    return stride(from: bannerInterval, through: longest, by: bannerInterval).compactMap { elapsed in
+        let time = running.start + elapsed
+        guard time > now else { return nil }
+        let seconds = todaySeconds(events + [AppEvent(app: nil, time: time)], app: running.app, now: time)
+        return LaterBanner(after: time - now, text: todayText(app: running.app, seconds: seconds))
+    }
+}
+
 /// Keeps a week. The Mac's exact history arrives within hours.
 func adding(_ event: AppEvent, to events: [AppEvent]) -> [AppEvent] {
     events.filter { $0.time > event.time - 7 * 86_400 } + [event]

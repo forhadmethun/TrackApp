@@ -72,4 +72,28 @@ final class LiveSessionsTests: XCTestCase {
         let day = 86_400.0
         XCTAssertEqual(adding(closed(10 * day), to: [opened("A", 0), opened("B", 9 * day)]), [opened("B", 9 * day), closed(10 * day)])
     }
+
+    private let noon = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000)).timeIntervalSince1970 + 43_200
+
+    func testBannersRepeatWithTheTotalOfToday() {
+        let events = [opened("A", noon), closed(noon + 600), opened("A", noon + 1000)]
+        let banners = laterBanners(events, now: noon + 1000)
+        XCTAssertEqual(banners.prefix(2), [LaterBanner(after: 300, text: "A: 15m today on this iPhone"),
+                                           LaterBanner(after: 600, text: "A: 20m today on this iPhone")])
+        XCTAssertEqual(banners.last, LaterBanner(after: 7200, text: "A: 2h 10m today on this iPhone"))
+    }
+
+    func testNoBannersAfterAClose() {
+        XCTAssertEqual(laterBanners([opened("A", noon), closed(noon + 60)], now: noon + 60), [])
+    }
+
+    func testLateCloseKeepsTheBannersOfTheNewApp() {
+        let banners = laterBanners([opened("A", noon), opened("B", noon + 100), closed(noon + 101)], now: noon + 101)
+        XCTAssertEqual(banners.first, LaterBanner(after: 299, text: "B: 5m today on this iPhone"))
+    }
+
+    /// Otherwise they would go on for two hours after leaving the app.
+    func testBannersStopAfter30MinutesWhenClosesNeverArrive() {
+        XCTAssertEqual(laterBanners([opened("A", noon)], now: noon).last?.after, 1800)
+    }
 }

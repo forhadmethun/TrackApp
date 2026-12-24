@@ -15,6 +15,7 @@ actor EventLog {
         let events = adding(event, to: events())
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(events).write(to: file, options: .atomic)
+        Banners.plan(laterBanners(events, now: Date.now.timeIntervalSince1970))
         return events
     }
 }
