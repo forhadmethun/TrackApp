@@ -1,0 +1,80 @@
+{
+  "timeZone": "Asia/Dhaka",
+  "day": "2026-12-23",
+  "days": [
+    {
+      "device": "Test Mac",
+      "apps": {
+        "com.google.Chrome": {
+          "name": "Google Chrome",
+          "seconds": 1800,
+          "hours": {
+            "9": 600,
+            "10": 1200
+          },
+          "category": "browsing"
+        },
+        "com.example.editor": {
+          "name": "Editor",
+          "seconds": 600,
+          "hours": {
+            "10": 600
+          },
+          "category": "coding"
+        }
+      },
+      "visits": [
+        {
+          "app": "com.google.Chrome",
+          "start": 1797997800,
+          "end": 1797999600,
+          "link": "#coding#Code review"
+        },
+        {
+          "app": "com.example.editor",
+          "start": 1797999600,
+          "end": 1798000200
+        }
+      ]
+    },
+    {
+      "device": "Test Phone",
+      "apps": {
+        "com.google.Chrome": {
+          "name": "Chrome",
+          "seconds": 300,
+          "hours": {
+            "10": 300
+          },
+          "category": "browsing"
+        },
+        "com.example.video": {
+          "name": "Video",
+          "seconds": 1500,
+          "hours": {
+            "10": 1500
+          },
+          "category": "other"
+        }
+      },
+      "visits": [
+        {
+          "app": "com.google.Chrome",
+          "start": 1797999000,
+          "end": 1797999300
+        },
+        {
+          "app": "com.example.video",
+          "start": 1797999300,
+          "end": 1798000800
+        }
+      ]
+    }
+  ],
+  "appSeconds": {
+    "com.google.Chrome": 2100,
+    "com.example.video": 1500,
+    "com.example.editor": 600
+  },
+  "screenSeconds": 3000
+}

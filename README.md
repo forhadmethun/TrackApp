@@ -98,6 +98,47 @@ its ID to Apple's App Store lookup once. With sync on, Notion gets the phone's a
 names and times too. Apple doesn't document these files, so a macOS update can break
 this.
 
+## Mobile app
+
+`mobile/` holds an app for iPhone and Android that shows the time of all your
+devices: today, a timeline and reports. It only reads what the Macs sent to Notion,
+so connect a Mac first. In the app, open Settings and enter the same token and page.
+The token stays in the Keychain or Keystore of the device. Without internet, the app
+shows the last known numbers and their age.
+
+It needs Node 22.13 or newer, Xcode 26.4 or newer with an iOS simulator, and a
+current CocoaPods (`brew install cocoapods`):
+
+```bash
+cd mobile
+npm ci
+npm run check
+npm run ios
+```
+
+### On your iPhone, for free
+
+An app signed with a free Apple Account stops opening after 7 days. A script installs
+it, and can do so again by itself before that. No saved data is lost.
+
+1. In Xcode, open Settings, Accounts, and add your Apple Account.
+2. On the iPhone, turn on Developer Mode under Settings, Privacy & Security, and
+   connect the iPhone by cable once.
+3. In `mobile`, copy `.env.example` to `.env.local` and fill in the two IDs.
+4. Run `./install-iphone.sh`. The first time, trust your developer profile on the
+   iPhone under Settings, General, VPN & Device Management.
+5. Run `./install-iphone.sh --schedule` to check every day and at login. It installs
+   again when 2 days or less are left, and shows a notification when less than a day
+   is left and that failed.
+
+`--schedule` adds a login item and keeps its own copy of this repository, because
+macOS keeps background jobs out of `~/Documents`. The copy and the log `install.log` are
+in `~/Library/Application Support/TrackApp Mobile`. `./install-iphone.sh --unschedule`
+removes the login item and the copy.
+
+`Tests/Fixtures/device-days.json` is checked by the tests of both apps, so they show
+the same numbers.
+
 ## Project layout
 
 ```
@@ -117,4 +158,7 @@ Sources/TrackApp/
 └── Reports/                 # Reports window
 ```
 
-Run the tests with `swift test`.
+The mobile app is in `mobile/src`: screens in `app/`, Notion in `notion.ts`, saved
+days in `cache.ts`, totals in `usage.ts`.
+
+Run the tests with `swift test`, and `npm run check` in `mobile`.
