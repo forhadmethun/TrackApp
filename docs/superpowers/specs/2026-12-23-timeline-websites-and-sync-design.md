@@ -142,7 +142,7 @@ Each phase is one pull request and leaves a working app.
 
 ## Later: phone and tablet
 
-Not planned now. The owner wants an app there with the same feel as TrackApp on the Mac. What the research found, so it does not have to be repeated:
+Now planned in `2026-12-23-phone-and-tablet-design.md`. The owner wants an app there with the same feel as TrackApp on the Mac. What the research found, so it does not have to be repeated:
 
 - **Ready for it:** tables use "Device", not "Mac". Apps have a different ID on each system, so a list that links them is needed.
 - **Android:** an app can read usage after the user allows "usage access". The system keeps details for a few days only. ActivityWatch already records Android usage and could be imported.

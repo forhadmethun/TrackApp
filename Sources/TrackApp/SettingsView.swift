@@ -7,10 +7,11 @@ struct SettingsView: View {
     let browserTab: BrowserTab
     let activities: ActivityStore
     let sync: NotionSync
+    let phone: PhoneUsage
     @State var page = Page.timer
 
     enum Page: String, CaseIterable, Identifiable {
-        case timer = "Timer", limits = "Goals and Limits", websites = "Websites", sync = "Sync"
+        case timer = "Timer", limits = "Goals and Limits", websites = "Websites", sync = "Sync", phone = "Phone"
         var id: Self { self }
     }
 
@@ -28,6 +29,7 @@ struct SettingsView: View {
             case .limits: LimitsView(limits: limits, store: store)
             case .websites: WebsiteSettingsView(browserTab: browserTab, activities: activities)
             case .sync: SyncSettingsView(sync: sync)
+            case .phone: PhoneSettingsView(phone: phone)
             }
         }
         .frame(width: 520, height: 690)

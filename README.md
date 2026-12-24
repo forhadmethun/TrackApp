@@ -46,6 +46,8 @@ of your main display by default. Drag it anywhere; its position is remembered.
   and Dia, which don't report them.
 - **Sync between Macs:** optional and free, through your own Notion page. The
   timer, reports, goals and limits then count all your Macs. See below.
+- **iPhone and iPad:** optional. Their time counts in reports, the timeline, goals
+  and limits, like another Mac. See below.
 - **Goals and limits:** a daily goal per category and a daily limit per app.
   Past a limit, the timer turns red and you get one notification that day.
 - **Idle and sleep:** time stops after 60 seconds without keyboard, mouse or
@@ -53,7 +55,7 @@ of your main display by default. Drag it anywhere; its position is remembered.
   their app is in front.
 
 TrackApp needs no special permissions, except to ask a browser for its open page
-if you turn that on. Saved links leave out everything after `?` or `#`. Without
+and to read your iPhone's time, if you turn those on. Saved links leave out everything after `?` or `#`. Without
 sync, everything stays on your Mac, in
 `~/Library/Application Support/com.tuum.trackapp`.
 
@@ -75,6 +77,31 @@ each other, so leave it as it is.
 Notion gets app names, site and activity names, and times. It never gets links.
 The token stays in the Keychain. Numbers of the other Mac are up to about
 5 minutes old. The sidebar and the hourly notification show this Mac only.
+
+## iPhone and iPad
+
+macOS keeps a copy of which app was in front on your iPhone. TrackApp reads it, so
+nothing has to be installed on the phone.
+
+1. Use the same Apple Account on the iPhone and this Mac. On both, turn on "Share
+   Across Devices" in Settings, Screen Time.
+2. In TrackApp, open Settings, Phone, and turn on "Track my iPhone and iPad".
+3. Click Open System Settings, turn on TrackApp under Full Disk Access, then quit
+   and open TrackApp again.
+
+Full Disk Access lets TrackApp read almost all your files, because macOS offers
+nothing narrower. It opens only the usage of your devices. Leave it off on a work Mac.
+
+The numbers arrive through iCloud, sometimes hours later. macOS keeps about four
+weeks, TrackApp keeps everything it has read. To show an app's name, TrackApp sends
+its ID to Apple's App Store lookup once. With sync on, Notion gets the phone's app
+names and times too. Apple doesn't document these files, so a macOS update can break
+this.
+
+Compared with Screen Time on the iPhone over three days, most apps matched to the
+minute. Google Maps and Phone show less here, probably because Screen Time also counts
+navigation and calls while the app isn't in front. The total was also lower, by up to
+an hour a day beyond that. The reason isn't known; no app on the list explains it.
 
 ## Mobile app
 
@@ -130,6 +157,7 @@ Sources/TrackApp/
 ├── TodaySummaryView.swift   # panel under the menu bar icon
 ├── SettingsView.swift, LimitsView.swift, LimitStore.swift
 ├── NotionSync.swift, NotionClient.swift, OtherDevices.swift, SyncSettingsView.swift   # sync
+├── PhoneUsage.swift, PhoneVisits.swift, SegmentFile.swift, PhoneSettingsView.swift    # iPhone and iPad
 ├── AppCategory.swift        # category of each app
 ├── BrowserTab.swift, ActivityStore.swift, Website*.swift   # websites
 └── Reports/                 # Reports window

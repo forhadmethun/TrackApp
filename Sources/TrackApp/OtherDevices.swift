@@ -43,20 +43,32 @@ struct DeviceDay: Codable, Equatable {
 }
 
 /// Local copy of what the other devices synced, one file per device and day. Works without internet.
+/// Also holds the days of the phones that this Mac collects itself.
 @MainActor
 final class OtherDevices: ObservableObject {
     /// Device ID to name.
     @Published private(set) var names: [String: String] = [:]
     /// Categories chosen on the device that has the app, for apps this Mac doesn't have.
     private(set) var categories: [String: AppCategory] = [:]
+    /// Devices whose time this Mac collects and sends. They stay when Notion is disconnected.
+    var collected: Set<String> {
+        didSet { if collected != oldValue { defaults.set(collected.sorted(), forKey: "collectedDevices") } }
+    }
+
+    typealias AppInfo = (name: String, category: AppCategory)
 
     private let folder: URL
     private var namesFile: JSONFile<[String: String]>
     private var days: [String: DeviceDay?] = [:]
     private var links: [String: LinkHours] = [:]
+    private let defaults: UserDefaults
 
-    init(folder: URL = DataStore.defaultURL.deletingLastPathComponent().appendingPathComponent("devices", isDirectory: true)) {
-        self.folder = folder
+    init(
+        folder: URL = DataStore.defaultURL.deletingLastPathComponent().appendingPathComponent("devices", isDirectory: true),
+        defaults: UserDefaults = .standard
+    ) {
+        (self.folder, self.defaults) = (folder, defaults)
+        collected = Set(defaults.stringArray(forKey: "collectedDevices") ?? [])
         namesFile = JSONFile(url: folder.appendingPathComponent("names.json"))
         names = namesFile.load() ?? [:]
     }
@@ -100,9 +112,73 @@ final class OtherDevices: ObservableObject {
         }
     }
 
+    /// The saved days (yyyy-MM-dd) of a device, the newest first.
+    func savedDays(of device: String) -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent(device).path)) ?? []
+        return files.filter { $0.wholeMatch(of: #/\d{4}-\d{2}-\d{2}\.json/#) != nil }.map { String($0.prefix(10)) }.sorted(by: >)
+    }
+
+    /// Adds visits to a day of a collected device. Saved time never shrinks, because macOS deletes its older records.
+    func add(_ visits: [Visit], _ day: String, of device: String, name: String, apps info: [String: AppInfo]) {
+        let old = self.day(day, of: device)
+        let saved = PhoneVisits.cleaned(old?.visits ?? [])
+        // After a change of time zone, a visit can belong to another day than the one it is saved under.
+        let around = [-1, 1].flatMap { PhoneVisits.cleaned(self.day(Self.day(day, plus: $0), of: device)?.visits ?? []) }
+        let merged = PhoneVisits.union(saved, PhoneVisits.without(visits, around))
+        guard old != nil || !merged.isEmpty else { return }
+        var value = old ?? DeviceDay(device: name, apps: [:], visits: [])
+        if merged != old?.visits {
+            value.visits = merged
+            value.apps = Dictionary(grouping: merged, by: \.app).reduce(into: [:]) { apps, app in
+                let known = old?.apps[app.key]
+                apps[app.key] = DeviceDay.App(
+                    name: known?.name ?? Self.shortName(app.key), seconds: app.value.reduce(0) { $0 + $1.seconds },
+                    hours: app.value.reduce(into: [:]) { $0.merge($1.hours, uniquingKeysWith: +) },
+                    category: known?.category ?? AppCategory.guess(bundleID: app.key, declared: nil))
+            }
+        }
+        value.device = name
+        for (id, app) in info where value.apps[id] != nil {
+            value.apps[id]?.name = app.name
+            value.apps[id]?.category = app.category
+        }
+        save(value, day, of: device)
+    }
+
+    /// Stands in for the name of an app that the App Store doesn't know.
+    static func shortName(_ app: String) -> String { app.split(separator: ".").last.map(String.init) ?? app }
+
+    private static func day(_ day: String, plus days: Int) -> String {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return day }
+        // Noon, so a clock change can't shift the day.
+        let noon = DateComponents(year: parts[0], month: parts[1], day: parts[2] + days, hour: 12)
+        return Calendar.current.date(from: noon).map { DataStore.dayString(for: $0) } ?? day
+    }
+
+    func rename(_ device: String, to name: String) {
+        for day in savedDays(of: device) {
+            guard var value = self.day(day, of: device) else { continue }
+            value.device = name
+            save(value, day, of: device)
+        }
+        names[device] = name
+        saveNames()
+    }
+
+    /// Forgets the devices that came from Notion.
     func clear() {
-        try? FileManager.default.removeItem(at: folder)
-        (names, days, links, categories) = ([:], [:], [:], [:])
+        for device in names.keys where !collected.contains(device) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(device))
+        }
+        names = names.filter { collected.contains($0.key) }
+        (days, links, categories) = ([:], [:], [:])
+        saveNames()
+    }
+
+    private func saveNames() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        namesFile.save(names)
     }
 
     private func file(_ key: String) -> JSONFile<DeviceDay> { JSONFile(url: folder.appendingPathComponent("\(key).json")) }
