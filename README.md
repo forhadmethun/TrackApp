@@ -76,6 +76,26 @@ Notion gets app names, site and activity names, and times. It never gets links.
 The token stays in the Keychain. Numbers of the other Mac are up to about
 5 minutes old. The sidebar and the hourly notification show this Mac only.
 
+## Mobile app
+
+`mobile/` holds an app for iPhone and Android that shows the time of all your
+devices: today, a timeline and reports. It only reads what the Macs sent to Notion,
+so connect a Mac first. In the app, open Settings and enter the same token and page.
+The token stays in the Keychain or Keystore of the device. Without internet, the app
+shows the last known numbers and their age.
+
+It needs Node 22.13 or newer and Xcode 26.4 or newer with an iOS simulator:
+
+```bash
+cd mobile
+npm ci
+npm run check
+npm run ios
+```
+
+`Tests/Fixtures/device-days.json` is checked by the tests of both apps, so they show
+the same numbers.
+
 ## Project layout
 
 ```
@@ -94,4 +114,7 @@ Sources/TrackApp/
 └── Reports/                 # Reports window
 ```
 
-Run the tests with `swift test`.
+The mobile app is in `mobile/src`: screens in `app/`, Notion in `notion.ts`, saved
+days in `cache.ts`, totals in `usage.ts`.
+
+Run the tests with `swift test`, and `npm run check` in `mobile`.
