@@ -98,6 +98,11 @@ its ID to Apple's App Store lookup once. With sync on, Notion gets the phone's a
 names and times too. Apple doesn't document these files, so a macOS update can break
 this.
 
+Compared with Screen Time on the iPhone over three days, most apps matched to the
+minute. Google Maps and Phone show less here, probably because Screen Time also counts
+navigation and calls while the app isn't in front. The total was also lower, by up to
+an hour a day beyond that. The reason isn't known; no app on the list explains it.
+
 ## Mobile app
 
 `mobile/` holds an app for iPhone and Android that shows the time of all your
