@@ -6,15 +6,20 @@ struct AppOpenedIntent: AppIntent {
     static let description = IntentDescription("Tells TrackApp which app you opened, and returns your time in it today.")
     static let openAppWhenRun = false
 
-    @Parameter(title: "App", description: "The result of Get Current App.")
+    /// Without this, Shortcuts fills in "Shortcut Input", which is empty in an automation.
+    @Parameter(title: "App", description: "The result of Get Current App.", inputConnectionBehavior: .connectToPreviousIntentResult)
     var app: String
+
+    static var parameterSummary: some ParameterSummary { Summary("Show my time in \(\.$app)") }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let now = Date.now.timeIntervalSince1970
         let app = app.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !app.isEmpty else { throw $app.needsValueError("Choose the result of Get Current App.") }
         let events = try await EventLog.shared.add(AppEvent(app: app, time: now))
-        return .result(value: todayText(app: app, seconds: todaySeconds(events, app: app, now: now)))
+        let text = todayText(app: app, seconds: todaySeconds(events, app: app, now: now))
+        await Banners.show(text)
+        return .result(value: text)
     }
 }
 
