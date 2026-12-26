@@ -16,7 +16,7 @@ struct AppOpenedIntent: AppIntent {
         let now = Date.now.timeIntervalSince1970
         let app = app.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !app.isEmpty else { throw $app.needsValueError("Choose the result of Get Current App.") }
-        let events = try await EventLog.shared.add(AppEvent(app: app, time: now))
+        let events = try await EventLog.shared.add(AppEvent(app: app, time: now, awake: ProcessInfo.processInfo.systemUptime))
         let text = todayText(app: app, seconds: todaySeconds(events, app: app, now: now))
         await Banners.show(text)
         await Banners.planIsSaved()
@@ -30,7 +30,8 @@ struct AppClosedIntent: AppIntent {
     static let openAppWhenRun = false
 
     func perform() async throws -> some IntentResult {
-        _ = try await EventLog.shared.add(AppEvent(app: nil, time: Date.now.timeIntervalSince1970))
+        _ = try await EventLog.shared.add(AppEvent(app: nil, time: Date.now.timeIntervalSince1970,
+                                                  awake: ProcessInfo.processInfo.systemUptime))
         await Banners.planIsSaved()
         return .result()
     }

@@ -10,7 +10,7 @@ final class LiveSessionsTests: XCTestCase {
     }
 
     func testOpenThenClose() {
-        XCTAssertEqual(summary([opened("A", 0), closed(4000)]), ["A 0-4000"])
+        XCTAssertEqual(summary([opened("A", 0), closed(4000)]), ["A 0-1800"])
     }
 
     func testOpeningAnotherAppEndsTheFirst() {
@@ -19,11 +19,6 @@ final class LiveSessionsTests: XCTestCase {
 
     func testCloseRightAfterAnOpeningBelongsToTheAppBefore() {
         XCTAssertEqual(summary([opened("A", 0), opened("B", 100), closed(101), closed(200)]), ["A 0-100", "B 100-200"])
-    }
-
-    /// That close proves that A was in front until B opened.
-    func testLateCloseConfirmsALongSession() {
-        XCTAssertEqual(summary([opened("A", 0), opened("B", 4000), closed(4001), closed(4100)]), ["A 0-4000", "B 4000-4100"])
     }
 
     func testOnlyOneCloseBelongsToTheAppBefore() {
@@ -41,6 +36,36 @@ final class LiveSessionsTests: XCTestCase {
     func testOpenSessionCountsAtMost30Minutes() {
         XCTAssertEqual(summary([opened("A", 0)], now: 60), ["A 0-60 open"])
         XCTAssertEqual(summary([opened("A", 0)], now: 9000), ["A 0-1800 open"])
+    }
+
+    /// Opened 40 minutes before midnight, locked 19 minutes later, unlocked for a moment after 2 a.m.
+    private func lockedOvernight(awake: (Double, Double)?) -> (length: Double, nextDay: Double) {
+        let midnight = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000)).timeIntervalSince1970
+        let events = [AppEvent(app: "A", time: midnight - 2400, awake: awake?.0),
+                      AppEvent(app: nil, time: midnight + 7322, awake: awake?.1)]
+        let visit = sessions(events, now: midnight + 8000)[0]
+        return (visit.end - visit.start, todaySeconds(events, app: "A", now: midnight + 8000))
+    }
+
+    func testTimeAsleepDoesNotCount() {
+        let visit = lockedOvernight(awake: (1000, 2142))
+        XCTAssertEqual(visit.length, 1142)
+        XCTAssertEqual(visit.nextDay, 0)
+    }
+
+    func testALateCloseCountsAtMost30Minutes() {
+        let visit = lockedOvernight(awake: nil)
+        XCTAssertEqual(visit.length, 1800)
+        XCTAssertEqual(visit.nextDay, 0)
+    }
+
+    func testAwakeTimeIsIgnoredAfterARestart() {
+        XCTAssertEqual(lockedOvernight(awake: (1000, 50)).length, 1800)
+    }
+
+    func testEventsSavedWithoutAwakeStillDecode() throws {
+        let data = Data(#"[{"app":"A","time":5}]"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode([AppEvent].self, from: data), [opened("A", 5)])
     }
 
     func testSameAppOpenedTwice() {
@@ -80,7 +105,7 @@ final class LiveSessionsTests: XCTestCase {
         let banners = laterBanners(events, now: noon + 1000)
         XCTAssertEqual(banners.prefix(2), [LaterBanner(after: 300, text: "A: 15m today on this iPhone"),
                                            LaterBanner(after: 600, text: "A: 20m today on this iPhone")])
-        XCTAssertEqual(banners.last, LaterBanner(after: 7200, text: "A: 2h 10m today on this iPhone"))
+        XCTAssertEqual(banners.last, LaterBanner(after: 1800, text: "A: 40m today on this iPhone"))
     }
 
     func testNoBannersAfterAClose() {
@@ -92,8 +117,8 @@ final class LiveSessionsTests: XCTestCase {
         XCTAssertEqual(banners.first, LaterBanner(after: 299, text: "B: 5m today on this iPhone"))
     }
 
-    /// Otherwise they would go on for two hours after leaving the app.
-    func testBannersStopAfter30MinutesWhenClosesNeverArrive() {
+    /// Nothing can stop them while the iPhone is locked.
+    func testBannersStopAfter30Minutes() {
         XCTAssertEqual(laterBanners([opened("A", noon)], now: noon).last?.after, 1800)
     }
 }

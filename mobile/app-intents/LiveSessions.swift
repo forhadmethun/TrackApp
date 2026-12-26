@@ -5,6 +5,8 @@ struct AppEvent: Codable, Equatable {
     var app: String?
     /// Seconds since 1970.
     var time: Double
+    /// Seconds the iPhone has been awake since it started. The clock stops while it sleeps.
+    var awake: Double?
 }
 
 struct LiveSession: Equatable {
@@ -14,37 +16,37 @@ struct LiveSession: Equatable {
     var isOpen: Bool
 }
 
-/// Longest time that counts when no close arrived.
-private let longestWithoutClose = 1800.0
+/// Longest time one visit counts. Locking the iPhone sends no close, so a close can come hours late.
+private let longestVisit = 1800.0
 /// The close of one app can arrive just after the opening of the next.
 private let lateClose = 2.0
 
 func sessions(_ events: [AppEvent], now: Double) -> [LiveSession] {
     var all: [LiveSession] = []
-    /// The session before the running one, while its close can still arrive.
-    var unconfirmed: Int?
-    func end(_ index: Int, at time: Double, isConfirmed: Bool) {
-        let start = all[index].start
-        all[index].end = isConfirmed ? time : min(time, start + longestWithoutClose)
-        all[index].isOpen = false
-    }
+    /// The opening of the running app.
+    var opening: AppEvent?
+    /// An app ran before the running one, so its close can still arrive.
+    var closeCanBeLate = false
     for event in events.sorted(by: { $0.time < $1.time }) {
-        let running = all.indices.last.flatMap { all[$0].isOpen ? $0 : nil }
+        if event.app == nil, closeCanBeLate, let opening, event.time - opening.time <= lateClose {
+            closeCanBeLate = false
+            continue
+        }
+        if let opening {
+            var length = min(event.time - opening.time, longestVisit)
+            // A negative difference means the iPhone restarted in between.
+            if let from = opening.awake, let to = event.awake, to >= from { length = min(length, to - from) }
+            all[all.count - 1].end = opening.time + length
+            all[all.count - 1].isOpen = false
+        }
+        closeCanBeLate = opening != nil
+        opening = event.app == nil ? nil : event
         if let app = event.app {
-            if let running { end(running, at: event.time, isConfirmed: false) }
-            unconfirmed = running
             all.append(LiveSession(app: app, start: event.time, end: event.time, isOpen: true))
-        } else if let running {
-            if let before = unconfirmed, event.time - all[running].start <= lateClose {
-                end(before, at: all[running].start, isConfirmed: true)
-            } else {
-                end(running, at: event.time, isConfirmed: true)
-            }
-            unconfirmed = nil
         }
     }
     if let last = all.indices.last, all[last].isOpen {
-        all[last].end = max(all[last].start, min(now, all[last].start + longestWithoutClose))
+        all[last].end = max(all[last].start, min(now, all[last].start + longestVisit))
     }
     return all
 }
@@ -67,14 +69,12 @@ struct LaterBanner: Equatable {
 }
 
 private let bannerInterval = 300.0
-private let longestWithBanners = 7200.0
 
 /// The banners to show while the running app stays open.
 func laterBanners(_ events: [AppEvent], now: Double) -> [LaterBanner] {
     guard let running = sessions(events, now: now).last, running.isOpen else { return [] }
-    // Without any close, nothing would stop the banners after leaving the app.
-    let longest = events.contains { $0.app == nil } ? longestWithBanners : longestWithoutClose
-    return stride(from: bannerInterval, through: longest, by: bannerInterval).compactMap { elapsed in
+    // Nothing can stop them while the iPhone is locked, so they end with the visit limit.
+    return stride(from: bannerInterval, through: longestVisit, by: bannerInterval).compactMap { elapsed in
         let time = running.start + elapsed
         guard time > now else { return nil }
         let seconds = todaySeconds(events + [AppEvent(app: nil, time: time)], app: running.app, now: time)
