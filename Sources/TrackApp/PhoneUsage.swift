@@ -34,7 +34,7 @@ final class PhoneUsage: ObservableObject {
     private static let lookupsPerRefresh = 15
     /// By the Mac's app ID.
     private var known: [String: Known]
-    /// Size and date of the files at the last refresh, per folder.
+    /// Name and checksum of the files at the last refresh, per folder.
     private var seen: [String: [String]] = [:]
     private var isRefreshing = false
 
@@ -157,13 +157,11 @@ private enum PhoneFiles {
             guard let peer = peers[id], peer.platform == 2 else { return nil }
             let numbered = try contents(folder).compactMap { file in
                 file.lastPathComponent.allSatisfy { "0"..."9" ~= $0 } ? UInt64(file.lastPathComponent).map { ($0, file) } : nil
-            }.sorted { $0.0 < $1.0 }.map(\.1)
-            let files = numbered.map { file in
-                let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-                return "\(file.lastPathComponent) \(values?.fileSize ?? 0) \(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
-            }
+            }.sorted { $0.0 < $1.0 }.map { (name: $0.0, data: try data($0.1)) }
+            // By content, because macOS writes into these files without changing their size or date.
+            let files = numbered.map { "\($0.name) \(SegmentFile.crc32($0.data))" }
             guard files != seen[id] else { return Phone(folder: id, name: peer.name, files: files, visits: nil) }
-            let events = try numbered.flatMap { SegmentFile.records(try data($0)).compactMap(FocusEvent.init) }
+            let events = numbered.flatMap { SegmentFile.records($0.data).compactMap(FocusEvent.init) }
             return Phone(folder: id, name: peer.name, files: files, visits: PhoneVisits.visits(events))
         }
     }
@@ -171,7 +169,7 @@ private enum PhoneFiles {
     private static func contents(_ folder: URL) throws -> [URL] {
         try allowed([]) {
             try FileManager.default.contentsOfDirectory(
-                at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey])
+                at: folder, includingPropertiesForKeys: [.isDirectoryKey])
         }
     }
 
