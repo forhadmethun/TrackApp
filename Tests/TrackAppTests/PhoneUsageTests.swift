@@ -177,6 +177,25 @@ final class PhoneUsageTests: XCTestCase {
         XCTAssertEqual(others.day(day, of: id)?.visits, [])
     }
 
+    /// macOS writes into these files without changing their size or date.
+    func testNoticesNewDataWhenSizeAndDateStayTheSame() async throws {
+        func sizes() throws -> [Int?] {
+            try ["99", "100"].map { name in
+                let file = remote.appendingPathComponent(phone).appendingPathComponent(name).path
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000)], ofItemAtPath: file)
+                return try FileManager.default.attributesOfItem(atPath: file)[.size] as? Int
+            }
+        }
+        try peers([(phone, "My Phone", 2)])
+        try write([("a", 0, 60)])
+        let before = try sizes()
+        let usage = await refreshed()
+        try write([("a", 0, 90)])
+        XCTAssertEqual(try sizes(), before)
+        await usage.refresh()
+        XCTAssertEqual(total(), 90)
+    }
+
     // MARK: Helpers
 
     private var remote: URL { folder.appendingPathComponent("Biome/streams/restricted/App.InFocus/remote") }
