@@ -141,6 +141,21 @@ macOS keeps background jobs out of `~/Documents`. The copy and the log `install.
 in `~/Library/Application Support/TrackApp Mobile`. `./install-iphone.sh --unschedule`
 removes the login item and the copy.
 
+### See your time while you use an app on the iPhone
+
+TrackApp can show a banner with today's time when you open an app, and again every 5
+minutes. iOS doesn't tell an app which other apps are used, so Apple's Shortcuts does:
+
+1. In TrackApp on the iPhone, open Settings and tap Allow banners.
+2. In Shortcuts, make an automation: When (your apps) is Opened. Add Get Current App,
+   then TrackApp's App opened.
+3. Make a second one for the same apps: When (your apps) is Closed. Add only TrackApp's
+   App closed.
+
+This time stays on the iPhone. The exact history still comes from the Mac. iOS doesn't
+report a close when you lock the iPhone inside an app, so one visit counts at most 30
+minutes, and the banners stop then too.
+
 `Tests/Fixtures/device-days.json` is checked by the tests of both apps, so they show
 the same numbers.
 
