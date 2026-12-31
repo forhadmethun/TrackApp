@@ -1,13 +1,19 @@
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, StyleSheet, TextInput, type TextInputProps } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, TextInput, type TextInputProps } from 'react-native';
 
+import { liveTime } from '@/liveTime';
 import { useSync } from '@/sync';
 import { useTheme } from '@/theme';
 import { Button, Card, Freshness, Screen, Text } from '@/ui';
 
 export default function Settings() {
   const { isConnected } = useSync();
-  return <Screen title="Settings">{isConnected === undefined ? null : isConnected ? <Connected /> : <Connect />}</Screen>;
+  return (
+    <Screen title="Settings">
+      {isConnected === undefined ? null : isConnected ? <Connected /> : <Connect />}
+      <Banners />
+    </Screen>
+  );
 }
 
 function Connect() {
@@ -65,6 +71,31 @@ function Connected() {
       {isSyncing ? <Text secondary>Syncing</Text> : <Freshness />}
       <Button title="Sync now" onPress={() => void refresh()} disabled={isSyncing} />
       <Button title="Disconnect" onPress={ask} />
+    </Card>
+  );
+}
+
+/** Only on iOS, where Shortcuts tells the app what you open. */
+function Banners() {
+  const [isAllowed, setAllowed] = useState<boolean>();
+  useEffect(() => {
+    const check = () => void liveTime?.bannersAllowed().then(setAllowed);
+    check();
+    const subscription = AppState.addEventListener('change', (next) => next === 'active' && check());
+    return () => subscription.remove();
+  }, []);
+  if (!liveTime || isAllowed === undefined) return null;
+  // iOS asks only once. After a "no", only its Settings can turn banners on.
+  const allow = async () => {
+    const allowed = await liveTime!.askForBanners();
+    setAllowed(allowed);
+    if (!allowed) void Linking.openSettings();
+  };
+  return (
+    <Card>
+      <Text kind="heading" accessibilityRole="header">Banners</Text>
+      <Text secondary>{isAllowed ? 'Banners are on.' : "Shows today's time when you open an app."}</Text>
+      {!isAllowed && <Button title="Allow banners" onPress={() => void allow()} />}
     </Card>
   );
 }
