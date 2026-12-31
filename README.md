@@ -132,9 +132,9 @@ it, and can do so again by itself before that. No saved data is lost.
 3. In `mobile`, copy `.env.example` to `.env.local` and fill in the two IDs.
 4. Run `./install-iphone.sh`. The first time, trust your developer profile on the
    iPhone under Settings, General, VPN & Device Management.
-5. Run `./install-iphone.sh --schedule` to check every day and at login. It installs
-   again when 2 days or less are left, and shows a notification when less than a day
-   is left and that failed.
+5. Run `./install-iphone.sh --schedule` to check every hour and at login. It installs
+   again when 4 days or less are left, while the Mac is unlocked and the iPhone is on
+   the same Wi-Fi. It shows a notification when less than a day is left and that failed.
 
 `--schedule` adds a login item and keeps its own copy of this repository, because
 macOS keeps background jobs out of `~/Documents`. The copy and the log `install.log` are

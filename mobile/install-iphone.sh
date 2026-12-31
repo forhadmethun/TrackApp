@@ -3,8 +3,8 @@
 # Apps signed with a free Apple Account stop opening after 7 days, so --schedule does this by itself.
 #
 #   ./install-iphone.sh               install now
-#   ./install-iphone.sh --if-needed   install only if 2 days or less are left
-#   ./install-iphone.sh --schedule    check every day and at login
+#   ./install-iphone.sh --if-needed   install only if 4 days or less are left
+#   ./install-iphone.sh --schedule    check every hour and at login
 #   ./install-iphone.sh --unschedule  stop that and delete the job's copy of the app
 set -euo pipefail
 
@@ -17,6 +17,8 @@ CLONE="$HOME_DIR/TrackApp"
 INSTALLED="$HOME_DIR/installed.mobileprovision"
 LOG="$HOME_DIR/install.log"
 DAY=86400
+# Early, because the iPhone can be away and the Mac locked for days.
+RENEW_AT=$((4 * DAY))
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -52,6 +54,9 @@ build() {
         -allowProvisioningUpdates DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic -quiet
 }
 
+# While the screen is locked, macOS doesn't let Xcode read its sign-in, so it can't get a new profile.
+is_locked() { [ "$(ioreg -n Root -d1 -a | plutil -extract IOConsoleUsers.0.CGSSessionScreenIsLocked raw - 2>/dev/null)" = true ]; }
+
 # Xcode can reuse a profile that is about to end. Without it, Xcode asks Apple for a new one.
 forget_profiles() {
     local profile id
@@ -64,17 +69,23 @@ forget_profiles() {
 }
 
 install() {
+    local left free app profile
+    left="$(seconds_left "$INSTALLED")"
+    # Before the log starts, because this runs every hour.
+    if [ "${1:-}" = "--if-needed" ]; then
+        if [ "$left" -gt $RENEW_AT ]; then
+            echo "The installed app opens for $((left / DAY)) more days. Nothing to do."
+            return
+        elif is_locked; then
+            echo "The Mac is locked. Trying again in an hour."
+            return
+        fi
+    fi
     mkdir -p "$HOME_DIR"
     exec > >(tee -a "$LOG") 2>&1
     trap finish EXIT
     echo "==> $(date)"
     read_settings
-    local left free app profile
-    left="$(seconds_left "$INSTALLED")"
-    if [ "${1:-}" = "--if-needed" ] && [ "$left" -gt $((2 * DAY)) ]; then
-        echo "The installed app opens for $((left / DAY)) more days. Nothing to do."
-        return
-    fi
     # A CocoaPods from Homebrew that isn't linked, because macOS's old Ruby can only install an old one.
     export PATH="/opt/homebrew/opt/cocoapods/bin:$PATH" LANG="${LANG:-en_US.UTF-8}"
     command -v node >/dev/null || fail "Node is not installed."
@@ -91,15 +102,11 @@ install() {
         npm ci --no-audit --no-fund
     fi
     CI=1 npx expo prebuild -p ios
+    [ "$left" -gt $RENEW_AT ] || forget_profiles
     build
     app="$HOME_DIR/build/Build/Products/Release-iphoneos/TrackApp.app"
     profile="$app/embedded.mobileprovision"
-    if [ "$(seconds_left "$profile")" -le $((2 * DAY)) ]; then
-        echo "==> Building again with a new provisioning profile"
-        forget_profiles
-        build
-        [ "$(seconds_left "$profile")" -gt $((2 * DAY)) ] || fail "Xcode didn't get a new provisioning profile."
-    fi
+    [ "$left" -gt $RENEW_AT ] || [ "$(seconds_left "$profile")" -gt $RENEW_AT ] || fail "Xcode didn't get a new provisioning profile."
 
     echo "==> Installing"
     xcrun devicectl device install app --device "$IPHONE_ID" "$app"
